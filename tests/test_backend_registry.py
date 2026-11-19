@@ -25,7 +25,6 @@ from mlia.core.common import AdviceCategory
             [
                 AdviceCategory.COMPATIBILITY,
                 AdviceCategory.PERFORMANCE,
-                AdviceCategory.OPTIMIZATION,
             ],
             [System.LINUX_AMD64, System.LINUX_AARCH64],
             BackendType.CUSTOM,
@@ -35,7 +34,6 @@ from mlia.core.common import AdviceCategory
             [
                 AdviceCategory.COMPATIBILITY,
                 AdviceCategory.PERFORMANCE,
-                AdviceCategory.OPTIMIZATION,
             ],
             [System.LINUX_AMD64, System.LINUX_AARCH64],
             BackendType.CUSTOM,
@@ -45,7 +43,6 @@ from mlia.core.common import AdviceCategory
             [
                 AdviceCategory.COMPATIBILITY,
                 AdviceCategory.PERFORMANCE,
-                AdviceCategory.OPTIMIZATION,
             ],
             [System.LINUX_AMD64, System.LINUX_AARCH64],
             BackendType.CUSTOM,
@@ -55,7 +52,6 @@ from mlia.core.common import AdviceCategory
             [
                 AdviceCategory.COMPATIBILITY,
                 AdviceCategory.PERFORMANCE,
-                AdviceCategory.OPTIMIZATION,
             ],
             [
                 System.LINUX_AMD64,

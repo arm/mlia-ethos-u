@@ -24,7 +24,6 @@ class CorstoneBackendPlugin(BackendPlugin):
                     supported_advice=[
                         AdviceCategory.COMPATIBILITY,
                         AdviceCategory.PERFORMANCE,
-                        AdviceCategory.OPTIMIZATION,
                     ],
                     supported_systems=[System.LINUX_AMD64, System.LINUX_AARCH64],
                     backend_type=BackendType.CUSTOM,

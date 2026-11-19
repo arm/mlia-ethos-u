@@ -15,19 +15,10 @@ from mlia.core.advice_generation import (
 from mlia.core.common import AdviceCategory, DataItem
 from mlia.core.output_schema import AdviceCategory as SchemaAdviceCategory
 from mlia.core.output_schema import AdviceSeverity
-from mlia.target.ethos_u.common_reporters import (
-    ModelHasCustomOperators,
-    ModelIsNotTFLiteCompatible,
-    TFLiteCompatibilityCheckFailed,
-    handle_model_is_not_tflite_compatible_common,
-    handle_tflite_check_failed_common,
-)
-from mlia.target.ethos_u.optimization_shims import OptimizationSettings
 from mlia.target.ethos_u.data_analysis import (
     AllOperatorsSupportedOnNPU,
     HasCPUOnlyOperators,
     HasUnsupportedOnNPUOperators,
-    OptimizationResults,
     VelaCatalogAdvice,
     VelaOperatorAdvice,
 )
@@ -172,119 +163,6 @@ class EthosUAdviceProducer(FactBasedAdviceProducer):
         )
 
     @produce_advice.register
-    @advice_category(AdviceCategory.OPTIMIZATION)
-    def handle_optimization_results(self, data_item: OptimizationResults) -> None:
-        """Advice based on optimization results."""
-        if not data_item.diffs or len(data_item.diffs) != 1:
-            return
-
-        optim_details = data_item.diffs[0]
-        metrics = [
-            (metric_name, optim_details.opt_diffs[metric_key])
-            for (metric_name, metric_key) in (
-                ("DRAM used (KB)", "dram"),
-                ("SRAM used (KB)", "sram"),
-                ("On chip flash used (KB)", "on_chip_flash"),
-                ("Off chip flash used (KB)", "off_chip_flash"),
-                ("NPU total cycles", "npu_total_cycles"),
-            )
-            if metric_key in optim_details.opt_diffs
-            and not optim_details.opt_diffs[metric_key].same
-        ]
-
-        improved = [
-            f"You have achieved {abs(metric_value.diff):.2f}% performance "
-            f"improvement in {metric_name}"
-            for metric_name, metric_value in metrics
-            if metric_value.improved
-        ]
-
-        degraded = [
-            f"{metric_name} have degraded by {abs(metric_value.diff):.2f}%"
-            for metric_name, metric_value in metrics
-            if metric_value.degraded
-        ]
-
-        opts = ", ".join(str(s) for s in optim_details.opt_type)
-
-        # Build the metrics part (joined with " - ")
-        metrics_parts = [
-            f"With the selected optimization ({opts})",
-            *improved,
-            *degraded,
-        ]
-        message = " - ".join(metrics_parts)
-
-        if improved:
-            if next_optimization_target := self.get_next_optimization_targets(
-                optim_details.opt_type
-            ):
-                next_optimization_target_as_str = " and/or ".join(
-                    str(item) for item in next_optimization_target
-                )
-
-                message += (
-                    " You can try to push the optimization target higher "
-                    f"(e.g. {next_optimization_target_as_str}) "
-                    "to check if those results can be further improved."
-                )
-
-        elif degraded:
-            message += (
-                " The performance seems to have degraded after "
-                "applying the selected optimizations, "
-                "try exploring different optimization types/targets."
-            )
-
-        self.add_advice(
-            message=message,
-            category=SchemaAdviceCategory.OPTIMIZATION,
-            severity=AdviceSeverity.INFO if improved else AdviceSeverity.WARNING,
-        )
-
-        self.add_advice(
-            message=(
-                "The applied tooling techniques have an impact "
-                "on accuracy. Additional hyperparameter tuning may be required "
-                "after any optimization."
-            ),
-            category=SchemaAdviceCategory.OPTIMIZATION,
-            severity=AdviceSeverity.INFO,
-        )
-
-    @produce_advice.register
-    @advice_category(AdviceCategory.COMPATIBILITY)
-    def handle_model_is_not_tflite_compatible(
-        self, data_item: ModelIsNotTFLiteCompatible
-    ) -> None:
-        """Advice for TensorFlow Lite compatibility."""
-        handle_model_is_not_tflite_compatible_common(self, data_item)
-
-    @produce_advice.register
-    @advice_category(AdviceCategory.COMPATIBILITY)
-    def handle_tflite_check_failed(
-        self, _data_item: TFLiteCompatibilityCheckFailed
-    ) -> None:
-        """Advice for the failed TensorFlow Lite compatibility checks."""
-        handle_tflite_check_failed_common(self, _data_item)
-
-    @produce_advice.register
-    @advice_category(AdviceCategory.COMPATIBILITY)
-    def handle_model_has_custom_operators(
-        self, _data_item: ModelHasCustomOperators
-    ) -> None:
-        """Advise when model loading requires unavailable custom objects."""
-        self.add_advice(
-            message=(
-                "Model conversion requires custom operators or objects that are not "
-                "available to MLIA. Register the required custom objects and retry "
-                "the compatibility check."
-            ),
-            category=SchemaAdviceCategory.COMPATIBILITY,
-            severity=AdviceSeverity.WARNING,
-        )
-
-    @produce_advice.register
     @advice_category(AdviceCategory.COMPATIBILITY, AdviceCategory.PERFORMANCE)
     def handle_ineffective_activation_pattern(
         self, data_item: IneffectiveActivationPattern
@@ -397,28 +275,6 @@ class EthosUAdviceProducer(FactBasedAdviceProducer):
             severity=AdviceSeverity.WARNING,
         )
 
-    @staticmethod
-    def get_next_optimization_targets(
-        opt_type: list[OptimizationSettings],
-    ) -> list[OptimizationSettings]:
-        """Get next optimization targets."""
-        next_targets = (item.next_target() for item in opt_type)
-
-        # filter out targets that have not been changed
-        valid_targets = [
-            next_
-            for next_, old in zip(next_targets, opt_type)
-            if (
-                old.optimization_type == "pruning"
-                and old.optimization_target < next_.optimization_target
-            )
-            or (
-                old.optimization_type == "clustering"
-                and old.optimization_target > next_.optimization_target
-            )
-        ]
-        return valid_targets
-
 
 class EthosUStaticAdviceProducer(ContextAwareAdviceProducer):
     """Advice producer that not depends on input data."""
@@ -447,25 +303,6 @@ class EthosUStaticAdviceProducer(ContextAwareAdviceProducer):
                         )
                     ),
                 ),
-            ],
-            AdviceCategory.OPTIMIZATION: [
-                Advice(
-                    id="static_opt_1",
-                    category=SchemaAdviceCategory.OPTIMIZATION,
-                    severity=AdviceSeverity.INFO,
-                    message=(
-                        "For better performance, make sure that all the operators "
-                        "of your final TensorFlow Lite model are supported by the NPU."
-                        + (
-                            " "
-                            + " ".join(
-                                self.context.action_resolver.operator_compatibility_details()  # noqa: E501
-                            )
-                            if self.context.action_resolver.operator_compatibility_details()  # noqa: E501
-                            else ""
-                        )
-                    ),
-                )
             ],
         }
         if len(self.context.advice_category) == 1:

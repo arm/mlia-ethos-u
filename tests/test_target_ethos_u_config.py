@@ -262,3 +262,15 @@ def test_get_default_ethosu_backends(
 
     resulting_backends = get_default_ethos_u_backends(supported_backends)
     assert sorted(resulting_backends) == sorted(expected_backends)
+
+
+def test_profile_name_is_reconstructed_only_when_not_supplied() -> None:
+    """Direct configurations reconstruct the canonical MAC-qualified profile name."""
+    target = EthosUConfiguration(
+        target="ethos-u55",
+        mac=256,
+        system_config="Ethos_U55_High_End_Embedded",
+        memory_mode="Shared_Sram",
+    )
+
+    assert target.profile_name == "ethos-u55-256"

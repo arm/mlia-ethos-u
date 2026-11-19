@@ -19,14 +19,10 @@ from mlia.core.data_analysis import (
     LayerPerformanceIssue,
     register_fact_type,
 )
-from mlia.target.ethos_u.common_reporters import analyze_tflite_compatibility_common
-from mlia.target.ethos_u.optimization_shims import OptimizationSettings
-from mlia.target.ethos_u.utils.tflite_shims import TFLiteCompatibilityInfo
 from mlia.target.ethos_u.performance import (
     CombinedPerformanceResult,
     CorstonePerformanceResult,
     VelaPerformanceResult,
-    OptimizationPerformanceMetrics,
 )
 
 logger = logging.getLogger(__name__)
@@ -189,21 +185,6 @@ class PerfMetricDiff:
     def same(self) -> bool:
         """Return true if metric stays the same."""
         return self.diff == 0
-
-
-@dataclass
-class OptimizationDiff:
-    """Optimization performance impact."""
-
-    opt_type: list[OptimizationSettings]
-    opt_diffs: dict[str, PerfMetricDiff]
-
-
-@dataclass
-class OptimizationResults(Fact):
-    """Optimization results."""
-
-    diffs: list[OptimizationDiff]
 
 
 @dataclass
@@ -406,64 +387,6 @@ class EthosUDataAnalyzer(FactExtractor):
                     entity_ids,
                 )
             )
-
-    @analyze_data.register
-    def analyze_optimization_results(
-        self, optimization_results: OptimizationPerformanceMetrics
-    ) -> None:
-        """Analyse optimization performance metrics."""
-        optimizations = optimization_results.optimizations_perf_metrics
-        if not optimizations:
-            return
-
-        orig = optimization_results.original_perf_metrics
-        orig_memory = orig.memory_usage
-        orig_cycles = orig.npu_cycles
-
-        diffs: list[OptimizationDiff] = []
-        for opt_type, opt_perf_metrics in optimizations:
-            opt = opt_perf_metrics
-            opt_memory = opt.memory_usage
-            opt_cycles = opt.npu_cycles
-
-            opt_diffs: dict[str, PerfMetricDiff] = {}
-
-            if orig_memory and opt_memory:
-                opt_diffs.update(
-                    {
-                        "sram": PerfMetricDiff(
-                            orig_memory.sram_memory_area_size,
-                            opt_memory.sram_memory_area_size,
-                        ),
-                        "dram": PerfMetricDiff(
-                            orig_memory.dram_memory_area_size,
-                            opt_memory.dram_memory_area_size,
-                        ),
-                        "on_chip_flash": PerfMetricDiff(
-                            orig_memory.on_chip_flash_memory_area_size,
-                            opt_memory.on_chip_flash_memory_area_size,
-                        ),
-                        "off_chip_flash": PerfMetricDiff(
-                            orig_memory.off_chip_flash_memory_area_size,
-                            opt_memory.off_chip_flash_memory_area_size,
-                        ),
-                    }
-                )
-            if orig_cycles and opt_cycles:
-                opt_diffs["npu_total_cycles"] = PerfMetricDiff(
-                    orig_cycles.npu_total_cycles,
-                    opt_cycles.npu_total_cycles,
-                )
-
-            diff = OptimizationDiff(opt_type=opt_type, opt_diffs=opt_diffs)
-            diffs.append(diff)
-
-        self.add_fact(OptimizationResults(diffs))
-
-    @analyze_data.register
-    def analyze_tflite_compatibility(self, data_item: TFLiteCompatibilityInfo) -> None:
-        """Analyze TensorFlow Lite compatibility information."""
-        analyze_tflite_compatibility_common(self, data_item)
 
     @analyze_data.register
     def analyze_combined_performance_result(

@@ -17,35 +17,13 @@ from mlia.core.errors import ConfigurationError
 from mlia.target.ethos_u.config import EthosUConfiguration
 from mlia.target.ethos_u.data_collection import (
     EthosUOperatorCompatibility,
-    EthosUOptimizationPerformance,
     EthosUPerformance,
 )
-from mlia.target.ethos_u.utils.legacy_shims import (
-    LEGACY_OPTIMIZATION_AVAILABLE,
-    add_common_optimization_params,
-)
-from mlia.target.ethos_u.utils.model_format import is_pte_file, is_tflite_model
+from mlia.target.ethos_u.utils.model_format import is_pte_file
 from mlia.target.registry import profile
 from mlia.utils.types import is_list_of
 
 logger = logging.getLogger(__name__)
-
-_OPTIMIZATION_COLLECTOR_NAME = "common_optimizations"
-
-
-def _get_optimization_collector_name() -> str:
-    """Return optimization collector name from legacy module if available."""
-    try:
-        from mlia.target.common.optimization import OptimizingDataCollector
-
-        return OptimizingDataCollector.name()
-    except ModuleNotFoundError:
-        return _OPTIMIZATION_COLLECTOR_NAME
-
-
-def _add_common_optimization_params(advisor_parameters: dict, extra_args: dict) -> None:
-    """Add optimization parameters when legacy optimization support is available."""
-    add_common_optimization_params(advisor_parameters, extra_args)
 
 
 class EthosUInferenceAdvisor(DefaultInferenceAdvisor):
@@ -61,70 +39,36 @@ class EthosUInferenceAdvisor(DefaultInferenceAdvisor):
 
     def get_collectors(self, context: Context) -> list[DataCollector]:
         """Return list of the data collectors."""
+        if context.category_enabled(AdviceCategory.OPTIMIZATION):
+            raise ConfigurationError("Ethos-U no longer supports model optimization")
         model = self.get_model(context)
+        if model.suffix.lower() not in {
+            ".tflite",
+            ".pt2",
+            ".pte",
+            ".tosa",
+            ".tosamlir",
+        }:
+            raise ConfigurationError(
+                "Input must be a TFLite, TOSA, ExecuTorch .pte or PyTorch .pt2 file."
+            )
         target_config = self._get_target_config(context)
         if target_config.compiler_options is not None:
             target_config.compiler_options.output_dir = context.output_dir
         backends = self._get_backends(context)
-
+        if is_pte_file(model) and context.category_enabled(
+            AdviceCategory.COMPATIBILITY
+        ):
+            raise ConfigurationError(
+                "ExecuTorch .pte files currently support performance advice only."
+            )
         collectors: list[DataCollector] = []
-
-        if is_pte_file(model):
-            if context.category_enabled(
-                AdviceCategory.COMPATIBILITY
-            ) or context.category_enabled(AdviceCategory.OPTIMIZATION):
-                raise ConfigurationError(
-                    "ExecuTorch .pte files currently support performance advice only."
-                )
-            if context.category_enabled(AdviceCategory.PERFORMANCE):
-                collectors.append(EthosUPerformance(model, target_config, backends))
-            return collectors
-
         if context.category_enabled(AdviceCategory.COMPATIBILITY):
             collectors.append(EthosUOperatorCompatibility(model, target_config))
-
-        # Performance and optimization are mutually exclusive.
-        # Decide which one to use (taking into account the model format).
-        if is_tflite_model(model):
-            # TensorFlow Lite models do not support optimization (only performance)!
-            if context.category_enabled(AdviceCategory.OPTIMIZATION):
-                if not LEGACY_OPTIMIZATION_AVAILABLE:
-                    raise RuntimeError(
-                        "Optimization requires the legacy plugin (mlia-legacy)."
-                    )
-                optimization_settings = self._get_optimization_settings(context)
-
-                optimization_types = {
-                    opt["optimization_type"] for opt in optimization_settings[0]
-                }
-                if optimization_types != {"rewrite"}:
-                    raise RuntimeError(
-                        "Only 'rewrite' is supported for TensorFlow Lite files."
-                    )
-
-                collectors.append(
-                    EthosUOptimizationPerformance(model, target_config, backends)
-                )
-            if context.category_enabled(AdviceCategory.PERFORMANCE):
-                collectors.append(
-                    self.performance_collector_cls(model, target_config, backends)
-                )
-        else:
-            # Keras/SavedModel: Prefer optimization
-            if context.category_enabled(AdviceCategory.OPTIMIZATION):
-                if not LEGACY_OPTIMIZATION_AVAILABLE:
-                    raise RuntimeError(
-                        "Optimization requires the legacy plugin (mlia-legacy)."
-                    )
-                optimization_settings = self._get_optimization_settings(context)
-                collectors.append(
-                    EthosUOptimizationPerformance(model, target_config, backends)
-                )
-            elif context.category_enabled(AdviceCategory.PERFORMANCE):
-                collectors.append(
-                    self.performance_collector_cls(model, target_config, backends)
-                )
-
+        if context.category_enabled(AdviceCategory.PERFORMANCE):
+            collectors.append(
+                self.performance_collector_cls(model, target_config, backends)
+            )
         return collectors
 
     def get_analyzers(self, context: Context) -> list[DataAnalyzer]:
@@ -142,19 +86,6 @@ class EthosUInferenceAdvisor(DefaultInferenceAdvisor):
         if target_config.compiler_options is not None:
             target_config.compiler_options.output_dir = context.output_dir
         return target_config
-
-    def _get_optimization_settings(self, context: Context) -> list[list[dict]]:
-        """Get optimization settings."""
-        settings = self.get_parameter(
-            _get_optimization_collector_name(),
-            "optimizations",
-            expected_type=list,
-            expected=False,
-            context=context,
-        )
-
-        # Normalize missing settings to an empty list for callers.
-        return settings or []
 
     def _get_backends(self, context: Context) -> list[str] | None:
         """Get list of backends."""
@@ -202,7 +133,5 @@ def _get_config_parameters(
             raise ValueError("Backends value has wrong format.")
 
         advisor_parameters["ethos_u_inference_advisor"]["backends"] = backends
-
-    _add_common_optimization_params(advisor_parameters, extra_args)
 
     return advisor_parameters

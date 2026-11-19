@@ -23,7 +23,6 @@ class VelaBackendPlugin(BackendPlugin):
                 supported_advice=[
                     AdviceCategory.COMPATIBILITY,
                     AdviceCategory.PERFORMANCE,
-                    AdviceCategory.OPTIMIZATION,
                 ],
                 supported_systems=[
                     System.LINUX_AMD64,

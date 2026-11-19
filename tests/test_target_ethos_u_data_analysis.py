@@ -18,17 +18,6 @@ from mlia.backend.vela.compat import (
 )
 from mlia.core.common import DataItem
 from mlia.core.data_analysis import Fact
-from mlia.target.ethos_u.common_reporters import (
-    ModelHasCustomOperators,
-    ModelIsNotTFLiteCompatible,
-    TFLiteCompatibilityCheckFailed,
-)
-from mlia.target.ethos_u.utils.tflite_shims import (
-    TFLiteCompatibilityInfo,
-    TFLiteCompatibilityStatus,
-    TFLiteConversionError,
-    TFLiteConversionErrorCode,
-)
 from mlia.target.ethos_u.data_analysis import (
     AllOperatorsSupportedOnNPU,
     EthosUDataAnalyzer,
@@ -42,16 +31,9 @@ from mlia.target.ethos_u.data_analysis import (
     HasUnsupportedOnNPUOperators,
     VelaOperatorAdvice,
     PerfMetricDiff,
-    OptimizationResults,
 )
 from mlia.target.ethos_u.config import EthosUConfiguration
-from mlia.target.ethos_u.optimization_shims import OptimizationSettings
-from mlia.target.ethos_u.performance import (
-    MemoryUsage,
-    NPUCycles,
-    OptimizationPerformanceMetrics,
-    PerformanceMetrics,
-)
+from mlia.target.ethos_u.performance import MemoryUsage, NPUCycles, PerformanceMetrics
 from mlia.target.ethos_u.performance import (
     CombinedPerformanceResult,
     CorstonePerformanceResult,
@@ -131,51 +113,6 @@ def _fact_payload(fact: Fact) -> object:
                     npu_placement="npu",
                 ),
                 AllOperatorsSupportedOnNPU(),
-            ],
-        ],
-        [
-            TFLiteCompatibilityInfo(status=TFLiteCompatibilityStatus.COMPATIBLE),
-            [],
-        ],
-        [
-            TFLiteCompatibilityInfo(
-                status=TFLiteCompatibilityStatus.MODEL_WITH_CUSTOM_OP_ERROR
-            ),
-            [ModelHasCustomOperators()],
-        ],
-        [
-            TFLiteCompatibilityInfo(status=TFLiteCompatibilityStatus.UNKNOWN_ERROR),
-            [TFLiteCompatibilityCheckFailed()],
-        ],
-        [
-            TFLiteCompatibilityInfo(
-                status=TFLiteCompatibilityStatus.TFLITE_CONVERSION_ERROR
-            ),
-            [ModelIsNotTFLiteCompatible(custom_ops=[], flex_ops=[])],
-        ],
-        [
-            TFLiteCompatibilityInfo(
-                status=TFLiteCompatibilityStatus.TFLITE_CONVERSION_ERROR,
-                conversion_errors=[
-                    TFLiteConversionError(
-                        "error",
-                        TFLiteConversionErrorCode.NEEDS_CUSTOM_OPS,
-                        "custom_op1",
-                        [],
-                    ),
-                    TFLiteConversionError(
-                        "error",
-                        TFLiteConversionErrorCode.NEEDS_FLEX_OPS,
-                        "flex_op1",
-                        [],
-                    ),
-                ],
-            ),
-            [
-                ModelIsNotTFLiteCompatible(
-                    custom_ops=["custom_op1"],
-                    flex_ops=["flex_op1"],
-                )
             ],
         ],
     ],
@@ -363,82 +300,6 @@ def _make_performance_metrics(
         memory_usage=memory,
         layerwise_perf_info=None,
     )
-
-
-def test_analyze_optimization_results_no_optimizations() -> None:
-    """Test that no facts are added when there are no optimizations."""
-
-    analyzer = EthosUDataAnalyzer()
-
-    original_metrics = _make_performance_metrics(
-        memory=MemoryUsage(1, 2, 3, 4),
-        cycles=NPUCycles(1, 2, 3, 4, 5, 6),
-    )
-
-    optimization_results = OptimizationPerformanceMetrics(
-        original_perf_metrics=original_metrics,
-        optimizations_perf_metrics=[],
-    )
-
-    analyzer.analyze_data(optimization_results)
-
-    assert analyzer.get_analyzed_data() == []
-
-
-def test_analyze_optimization_results_with_memory_and_cycles() -> None:
-    """Test optimization analysis when both memory and cycles are present."""
-
-    analyzer = EthosUDataAnalyzer()
-
-    original_memory = MemoryUsage(100, 200, 300, 400)
-    original_cycles = NPUCycles(1, 2, 3, 4, 5, 6)
-    original_metrics = _make_performance_metrics(
-        memory=original_memory,
-        cycles=original_cycles,
-    )
-
-    optimized_memory = MemoryUsage(50, 100, 150, 200)
-    optimized_cycles = NPUCycles(1, 2, 2, 4, 5, 6)
-    optimized_metrics = _make_performance_metrics(
-        memory=optimized_memory,
-        cycles=optimized_cycles,
-    )
-
-    opt_settings = [OptimizationSettings("pruning", 0.5, [])]
-
-    optimization_results = OptimizationPerformanceMetrics(
-        original_perf_metrics=original_metrics,
-        optimizations_perf_metrics=[(opt_settings, optimized_metrics)],
-    )
-
-    analyzer.analyze_data(optimization_results)
-
-    facts = analyzer.get_analyzed_data()
-    assert len(facts) == 1
-    assert isinstance(facts[0], OptimizationResults)
-
-    result = facts[0]
-    assert len(result.diffs) == 1
-
-    diff = result.diffs[0]
-    assert diff.opt_type == opt_settings
-
-    expected_keys = {
-        "sram",
-        "dram",
-        "on_chip_flash",
-        "off_chip_flash",
-        "npu_total_cycles",
-    }
-    assert set(diff.opt_diffs.keys()) == expected_keys
-
-    sram_diff = diff.opt_diffs["sram"]
-    assert sram_diff.original_value == original_memory.sram_memory_area_size
-    assert sram_diff.optimized_value == optimized_memory.sram_memory_area_size
-
-    cycles_diff = diff.opt_diffs["npu_total_cycles"]
-    assert cycles_diff.original_value == original_cycles.npu_total_cycles
-    assert cycles_diff.optimized_value == optimized_cycles.npu_total_cycles
 
 
 def _make_npu_supported_operator(name: str, op_type: str) -> Operator:

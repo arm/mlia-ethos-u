@@ -6,40 +6,24 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 from mlia.backend.corstone import is_corstone_backend
 from mlia.backend.repo import get_backend_repository
 from mlia.backend.vela.compat import VelaCompatibilityResult, supported_operators
-from mlia.backend.vela.performance import get_vela_version
 from mlia.core.data_collection import ContextAwareDataCollector
 from mlia.core.errors import ConfigurationError
-from mlia.core.performance import P, PerformanceEstimator
-from mlia.target.ethos_u.utils.legacy_shims import OptimizingPerformaceDataCollector
-from mlia.target.ethos_u.utils.tflite_shims import (
-    LegacyChecker,
-    ModelConfiguration,
-    TFLiteCompatibilityResult,
-    get_tflite_model,
-    is_legacy_model,
-)
 from mlia.target.ethos_u.config import EthosUConfiguration
 from mlia.target.ethos_u.performance import (
     CombinedPerformanceResult,
     CorstonePerformanceResult,
     EthosUPerformanceEstimator,
-    OptimizationPerformanceMetrics,
-    OptimizationPerformanceResult,
-    PerformanceMetrics,
     VelaPerformanceResult,
     merge_performance_outputs,
-    optimization_performance_metrics_for_backend,
 )
 from mlia.target.ethos_u.result_advice import attach_result_advice
 from mlia.target.ethos_u.standardized_output import (
     build_corstone_performance_error_output,
-    build_optimization_performance_output,
-    build_tflite_compatibility_output,
     model_metadata,
     validate_performance_backends,
 )
@@ -98,25 +82,6 @@ def _corstone_backend_configuration(
     }
 
 
-def _performance_backend_configurations(
-    target: EthosUConfiguration, backends: list[str]
-) -> dict[str, dict[str, Any]]:
-    """Return effective configurations for performance backends."""
-    configurations: dict[str, dict[str, Any]] = {}
-    for backend_name in backends:
-        if backend_name == "vela":
-            if target.compiler_options is None:
-                raise ConfigurationError("Vela compiler options are unavailable.")
-            configurations[backend_name] = _vela_backend_configuration(
-                target.compiler_options
-            )
-        elif is_corstone_backend(backend_name):
-            configurations[backend_name] = _corstone_backend_configuration(
-                backend_name, target
-            )
-    return configurations
-
-
 class EthosUOperatorCompatibility(ContextAwareDataCollector):
     """Collect operator compatibility information."""
 
@@ -127,37 +92,23 @@ class EthosUOperatorCompatibility(ContextAwareDataCollector):
 
     def collect_data(
         self,
-    ) -> VelaCompatibilityResult | TFLiteCompatibilityResult:
+    ) -> VelaCompatibilityResult:
         """Collect operator compatibility information."""
         if is_pte_file(self.model):
             raise ConfigurationError(
                 "Operator compatibility is not supported for ExecuTorch .pte files."
             )
-        if is_pytorch_file(self.model) or is_tosa_file(self.model):
-            model_path = self.model
-        else:
-            if is_legacy_model(self.model):
-                with log_action("Checking TensorFlow Lite compatibility ..."):
-                    legacy_checker = LegacyChecker()
-                    tflite_compat = legacy_checker.check_compatibility(self.model)
-
-                    if not tflite_compat.compatible:
-                        cli_args = (
-                            [Path(sys.argv[0]).name] + sys.argv[1:] if sys.argv else []
-                        )
-                        standardized_output = build_tflite_compatibility_output(
-                            self.model,
-                            self.target_config,
-                            tflite_compat,
-                            cli_args,
-                        )
-                        attach_result_advice(
-                            standardized_output, tflite_compat, self.context
-                        )
-                        return TFLiteCompatibilityResult(standardized_output)
-
-            tflite_model = get_tflite_model(self.model, self.context)
-            model_path = Path(tflite_model.model_path)
+        if not any(
+            (
+                is_tflite_model(self.model),
+                is_pytorch_file(self.model),
+                is_tosa_file(self.model),
+            )
+        ):
+            raise ConfigurationError(
+                "Input must be a TFLite, TOSA or PyTorch .pt2 file."
+            )
+        model_path = self.model
 
         with log_action("Checking operator compatibility ..."):
             operators = supported_operators(
@@ -218,7 +169,6 @@ class EthosUPerformance(ContextAwareDataCollector):
         if not any(
             [
                 is_tflite_model(self.model),
-                is_legacy_model(self.model),
                 is_tosa_file(self.model),
                 is_pytorch_file(self.model),
                 is_pte_file(self.model),
@@ -242,24 +192,13 @@ class EthosUPerformance(ContextAwareDataCollector):
                 "Use '-b vela' or provide a TFLite/.pte/.pt2 model for Corstone."
             )
 
-        model_to_estimate: Path | Any
-        if is_pte_model:
-            if any(not is_corstone_backend(backend) for backend in backends):
-                raise ConfigurationError(
-                    "ExecuTorch .pte performance is only supported with "
-                    "Corstone backends."
-                )
-            model_to_estimate = self.model
-        elif is_pytorch_file(self.model) or is_tosa_file(self.model):
-            model_to_estimate = self.model
-        else:
-            model_to_estimate = get_tflite_model(self.model, self.context)
-
-        serialization_model = (
-            Path(model_to_estimate.model_path)
-            if isinstance(model_to_estimate, ModelConfiguration)
-            else Path(model_to_estimate)
-        )
+        if is_pte_model and any(
+            not is_corstone_backend(backend) for backend in backends
+        ):
+            raise ConfigurationError(
+                "ExecuTorch .pte performance is only supported with Corstone backends."
+            )
+        serialization_model = self.model
         output_model = model_metadata(self.model).to_dict()
 
         estimator = EthosUPerformanceEstimator(
@@ -267,7 +206,7 @@ class EthosUPerformance(ContextAwareDataCollector):
             self.target_config,
             backends,
         )
-        performance = estimator.estimate(model_to_estimate)
+        performance = estimator.estimate(self.model)
         cli_args = [Path(sys.argv[0]).name] + sys.argv[1:] if sys.argv else []
 
         vela_result = None
@@ -358,60 +297,3 @@ class EthosUPerformance(ContextAwareDataCollector):
     def name(cls) -> str:
         """Return name of the collector."""
         return "ethos_u_performance"
-
-
-class EthosUOptimizationPerformance(OptimizingPerformaceDataCollector):
-    """Collect performance metrics for performance optimizations."""
-
-    def create_estimator(self) -> PerformanceEstimator:
-        """Create a PerformanceEstimator, to be overridden in subclasses."""
-        backends = validate_performance_backends(self.backends)
-        target = cast(EthosUConfiguration, self.target)
-        estimator = EthosUPerformanceEstimator(self.context, target, backends)
-        self.backend_configurations = _performance_backend_configurations(
-            target, backends
-        )
-        self.backend_versions = {
-            backend_name: get_vela_version() if backend_name == "vela" else "unknown"
-            for backend_name in backends
-        }
-        return estimator
-
-    def create_optimization_performance_metrics(
-        self, original_metrics: P, optimizations_perf_metrics: list[P]
-    ) -> OptimizationPerformanceResult:
-        """Create a completed optimization comparison result."""
-        comparison = OptimizationPerformanceMetrics(
-            original_perf_metrics=cast(PerformanceMetrics, original_metrics),
-            optimizations_perf_metrics=cast(Any, optimizations_perf_metrics),
-        )
-        if comparison.original_perf_metrics.corstone_error is not None:
-            raise comparison.original_perf_metrics.corstone_error
-        for _, performance in comparison.optimizations_perf_metrics:
-            if performance.corstone_error is not None:
-                raise performance.corstone_error
-        cli_args = [Path(sys.argv[0]).name] + sys.argv[1:] if sys.argv else []
-        standardized_output = build_optimization_performance_output(
-            self.model,
-            cast(EthosUConfiguration, self.target),
-            comparison,
-            self.backends,
-            self.backend_configurations,
-            self.backend_versions,
-            cli_args,
-        )
-        for canonical_result in standardized_output["results"]:
-            single_result_output = {
-                **standardized_output,
-                "results": [canonical_result],
-            }
-            backend_comparison = optimization_performance_metrics_for_backend(
-                comparison, canonical_result["producer"]
-            )
-            attach_result_advice(single_result_output, backend_comparison, self.context)
-        return OptimizationPerformanceResult(standardized_output)
-
-    @classmethod
-    def name(cls) -> str:
-        """Return name of the collector."""
-        return "ethos_u_model_optimizations"

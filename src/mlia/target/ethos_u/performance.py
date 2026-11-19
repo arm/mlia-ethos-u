@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from enum import Enum
 from itertools import chain
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Union
+from typing import TYPE_CHECKING, Any
 
 import mlia.backend.vela.compiler as vela_comp
 import mlia.backend.vela.performance as vela_perf
@@ -24,11 +24,6 @@ from mlia.backend.vela.performance import LayerwisePerfInfo
 from mlia.core.context import Context, ExecutionContext
 from mlia.core.errors import ConfigurationError
 from mlia.core.performance import PerformanceEstimator
-from mlia.target.ethos_u.optimization_shims import OptimizationSettings
-from mlia.target.ethos_u.utils.tflite_shims import (
-    ModelConfiguration,
-    get_tflite_model,
-)
 from mlia.target.ethos_u.config import EthosUConfiguration
 from mlia.target.registry import supported_backends
 from mlia.target.ethos_u.utils.model_format import (
@@ -202,59 +197,8 @@ def merge_performance_outputs(
     return merged
 
 
-@dataclass
-class OptimizationPerformanceMetrics:
-    """Optimization performance metrics."""
-
-    original_perf_metrics: PerformanceMetrics
-    optimizations_perf_metrics: list[
-        tuple[list[OptimizationSettings], PerformanceMetrics]
-    ]
-
-
-def optimization_performance_metrics_for_backend(
-    comparison: OptimizationPerformanceMetrics,
-    backend_name: str,
-) -> OptimizationPerformanceMetrics:
-    """Return an optimization comparison containing only one backend's data."""
-
-    def backend_metrics(performance: PerformanceMetrics) -> PerformanceMetrics:
-        if backend_name == "vela":
-            return PerformanceMetrics(
-                target_config=performance.target_config,
-                npu_cycles=None,
-                memory_usage=performance.memory_usage,
-                layerwise_perf_info=performance.layerwise_perf_info,
-            )
-        if is_corstone_backend(backend_name):
-            return PerformanceMetrics(
-                target_config=performance.target_config,
-                npu_cycles=performance.npu_cycles,
-                memory_usage=None,
-                layerwise_perf_info=None,
-            )
-        raise ValueError(f"Unsupported Ethos-U performance backend: {backend_name}")
-
-    return OptimizationPerformanceMetrics(
-        original_perf_metrics=backend_metrics(comparison.original_perf_metrics),
-        optimizations_perf_metrics=[
-            (settings, backend_metrics(performance))
-            for settings, performance in comparison.optimizations_perf_metrics
-        ],
-    )
-
-
-@dataclass
-class OptimizationPerformanceResult:
-    """Canonical optimization comparison result."""
-
-    standardized_output: dict[str, Any]
-
-
 class VelaPerformanceEstimator(
-    PerformanceEstimator[
-        Union[Path, ModelConfiguration], tuple[MemoryUsage, LayerwisePerfInfo]
-    ]
+    PerformanceEstimator[Path, tuple[MemoryUsage, LayerwisePerfInfo]]
 ):
     """Vela based performance estimator."""
 
@@ -263,16 +207,10 @@ class VelaPerformanceEstimator(
         self.context = context
         self.target = target_config
 
-    def estimate(
-        self, model: Path | ModelConfiguration
-    ) -> tuple[MemoryUsage, LayerwisePerfInfo]:
+    def estimate(self, model: Path) -> tuple[MemoryUsage, LayerwisePerfInfo]:
         """Estimate performance."""
         with log_action("Getting the memory usage metrics ..."):
-            model_path = (
-                Path(model.model_path)
-                if isinstance(model, ModelConfiguration)
-                else model
-            )
+            model_path = model
 
             if self.target.compiler_options is None:
                 raise BackendUnavailableError("Backend vela is not available", "vela")
@@ -331,9 +269,7 @@ def _cpu_only_tflite_has_fp32(model: TFLiteModel) -> bool | None:
     return has_fp32
 
 
-class CorstonePerformanceEstimator(
-    PerformanceEstimator[Union[Path, ModelConfiguration], NPUCycles]
-):
+class CorstonePerformanceEstimator(PerformanceEstimator[Path, NPUCycles]):
     """Corstone-based performance estimator."""
 
     def __init__(
@@ -412,7 +348,7 @@ class CorstonePerformanceEstimator(
                 f"Unable to convert PyTorch model {model_path} to .pte."
             ) from err
 
-    def estimate(self, model: Path | ModelConfiguration) -> NPUCycles:
+    def estimate(self, model: Path) -> NPUCycles:
         """Estimate performance."""
         with log_action(f"Getting the performance metrics for '{self.backend}' ..."):
             logger.info(
@@ -420,11 +356,7 @@ class CorstonePerformanceEstimator(
                 "(press ctrl-c to interrupt)"
             )
 
-            model_path = (
-                Path(model.model_path)
-                if isinstance(model, ModelConfiguration)
-                else model
-            )
+            model_path = model
 
             if is_pte_file(model_path) or is_pytorch_file(model_path):
                 prepared_model_path = self._prepare_executorch_model(model_path)
@@ -471,9 +403,7 @@ class CorstonePerformanceEstimator(
             )
 
 
-class EthosUPerformanceEstimator(
-    PerformanceEstimator[Union[Path, ModelConfiguration], PerformanceMetrics]
-):
+class EthosUPerformanceEstimator(PerformanceEstimator[Path, PerformanceMetrics]):
     """Ethos-U performance estimator."""
 
     def __init__(
@@ -499,11 +429,9 @@ class EthosUPerformanceEstimator(
                 )
         self.backends = set(backends)
 
-    def estimate(self, model: Path | ModelConfiguration) -> PerformanceMetrics:
+    def estimate(self, model: Path) -> PerformanceMetrics:
         """Estimate performance."""
-        model_path = (
-            Path(model.model_path) if isinstance(model, ModelConfiguration) else model
-        )
+        model_path = model
 
         if not any(
             [
@@ -524,16 +452,7 @@ class EthosUPerformanceEstimator(
                 "ExecuTorch .pte performance is only supported with Corstone backends."
             )
 
-        model_to_estimate: Path | ModelConfiguration
-        if (
-            is_pytorch_file(model_path)
-            or is_tosa_file(model_path)
-            or is_pte_file(model_path)
-        ):
-            model_to_estimate = model_path
-        else:
-            tflite_model = get_tflite_model(model_path, self.context)
-            model_to_estimate = tflite_model
+        model_to_estimate = model_path
 
         memory_usage = None
         npu_cycles = None
