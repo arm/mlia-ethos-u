@@ -7,7 +7,7 @@ dynamic = ["version", "readme"]
 description = "ML Inference Advisor Ethos Plugin"
 requires-python = ">=3.12"
 dependencies = [
-    "mlia>=0.12.2,<0.14",
+    "mlia>=0.13.2.dev4,<0.14.0",
     "platformdirs>=4.0"
 ]
 keywords = ["ml", "arm", "ethos", "tflite"]

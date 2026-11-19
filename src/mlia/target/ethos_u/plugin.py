@@ -2,10 +2,25 @@
 # SPDX-License-Identifier: Apache-2.0
 """Ethos-U target module."""
 
+from __future__ import annotations
+
+from functools import partial
+from typing import TYPE_CHECKING, Any
+
 from mlia.plugins.plugins import TargetPlugin
-from mlia.target.ethos_u.advisor import configure_and_get_ethosu_advisor
 from mlia.target.ethos_u.config import EthosUConfiguration, get_default_ethos_u_backends
 from mlia.target.registry import TargetInfo, TargetRegistry
+
+if TYPE_CHECKING:
+    from mlia.core.advisor import InferenceAdvisor
+
+
+def configure_and_get_ethosu_advisor(*args: Any, **kwargs: Any) -> InferenceAdvisor:
+    """Load the target's analysis implementation only when creating its advisor."""
+    from mlia.target.ethos_u.advisor import configure_and_get_ethosu_advisor as factory
+
+    return factory(*args, **kwargs)
+
 
 ETHOS_U85 = "Ethos-U85"
 SUPPORTED_BACKENDS_PRIORITY_ETHOS_U85 = [
@@ -25,10 +40,13 @@ SUPPORTED_BACKENDS_PRIORITY_ETHOS_U55 = ["vela", "corstone-310", "corstone-300"]
 
 
 def _create_target_info(supported_backends: list[str]) -> TargetInfo:
-    """Build TargetInfo while remaining compatible with older mlia cores."""
+    """Build metadata without probing installed backends."""
     kwargs = {
         "supported_backends": supported_backends,
-        "default_backends": get_default_ethos_u_backends(supported_backends),
+        "default_backends": ["vela"],
+        "default_backend_resolver": partial(
+            get_default_ethos_u_backends, supported_backends
+        ),
         "advisor_factory_func": configure_and_get_ethosu_advisor,
         "target_profile_cls": EthosUConfiguration,
     }
