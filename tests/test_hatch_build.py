@@ -2,10 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for Hatchling metadata and wheel build hooks."""
 
-from email.parser import Parser
-from pathlib import Path
+import hashlib
+import json
+import runpy
 import shutil
 import tomllib
+from email.parser import Parser
+from pathlib import Path
 from unittest.mock import Mock
 from zipfile import ZipFile
 
@@ -13,6 +16,35 @@ import pytest
 from hatchling.builders.wheel import WheelBuilder
 
 from hatch_build import MetadataHook
+
+
+def test_corstone_bundle_preserves_notices_and_requires_matching_eulas(
+    tmp_path: Path,
+) -> None:
+    """Combining simulators must preserve notices and reject different terms."""
+    root = Path(__file__).resolve().parents[1]
+    vendor = tmp_path / "src/mlia/backend/corstone/vendor.py"
+    vendor.parent.mkdir(parents=True)
+    shutil.copyfile(root / "src/mlia/backend/corstone/vendor.py", vendor)
+    for name in ("corstone-300", "corstone-310", "corstone-320"):
+        source = tmp_path / "runtime/inputs" / f"{name}-source"
+        (source / "models/Linux64").mkdir(parents=True)
+        terms = source / "license_terms"
+        (terms / "third_party_licenses").mkdir(parents=True)
+        (terms / "license_agreement.txt").write_text("Shared EULA")
+        (terms / "third_party_licenses/NOTICE").write_text(name)
+    package_files = runpy.run_path(str(root / "runtime/prepare.py"))["package_files"]
+    files = package_files(tmp_path, "corstone", "x86_64")
+    assert sum(path.endswith("/license_agreement.txt") for path in files.values()) == 1
+    for name in ("corstone-300", "corstone-310", "corstone-320"):
+        assert f"mlia_runtime_assets/tools/{name}" in files.values()
+        assert (
+            f"mlia_runtime_assets/resources/licenses/Corstone/{name}/third_party_licenses"
+            in files.values()
+        )
+    (terms / "license_agreement.txt").write_text("Different EULA")
+    with pytest.raises(ValueError, match="different terms"):
+        package_files(tmp_path, "corstone", "x86_64")
 
 
 def test_wheel_build_uses_python_312_tag(tmp_path: Path) -> None:
@@ -28,6 +60,33 @@ def test_wheel_build_uses_python_312_tag(tmp_path: Path) -> None:
         "tool": {"hatch": {"build": project_config["tool"]["hatch"]["build"]}},
     }
     shutil.copy2(root / "hatch_build.py", tmp_path / "hatch_build.py")
+    (tmp_path / "runtime").mkdir()
+    shutil.copyfile(
+        root / "runtime/hatch_runtime.py", tmp_path / "runtime/hatch_runtime.py"
+    )
+    bundle = tmp_path / "src/mlia/resources/runtimes/test/1.0"
+    bundle.mkdir(parents=True)
+    (bundle / "worker-1.0-py3-none-any.whl").write_bytes(b"fixture")
+    (bundle / "test.runtime.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 2,
+                "id": "test/public@1.0",
+                "python": "3.12",
+                "platform": "linux",
+                "package": "worker==1.0",
+                "operations": {
+                    "run": {"entrypoint": "worker:run", "result_schema": "test/1"}
+                },
+                "wheels": [
+                    {
+                        "source": "worker-1.0-py3-none-any.whl",
+                        "sha256": hashlib.sha256(b"fixture").hexdigest(),
+                    }
+                ],
+            }
+        )
+    )
     package = tmp_path / "src" / "mlia-ethos-u"
     package.mkdir(parents=True)
     (package / "__init__.py").touch()

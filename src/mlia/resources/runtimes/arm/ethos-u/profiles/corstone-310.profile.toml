@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Copyright 2026, Arm Limited and/or its affiliates.
+# SPDX-License-Identifier: Apache-2.0
+
+schema_version = 1
+id = "arm/ethos-u/corstone-310"
+backend = "corstone-310"
+inputs = ["pt2", "pte", "tflite"]
+default = true
+
+[stages.tosa]
+inputs = ["pt2"]
+operation = "pytorch/pt2-to-tosa"
+runtime = "arm/pytorch/public@{version}"
+provider_package = "mlia-converters-pytorch"
+
+[stages.pte]
+inputs = ["pt2"]
+operation = "pytorch/pt2-to-pte"
+runtime = "arm/pytorch/public@{version}"
+provider_package = "mlia-converters-pytorch"
+
+[stages.compile]
+inputs = ["pt2", "tflite"]
+operation = "ethos-u/vela"
+runtime = "arm/vela/public@{version}"
+provider_package = "mlia-ethos-u"
+
+[stages.simulate]
+operation = "ethos-u/corstone-310"
+runtime = "arm/corstone/public@{version}"
+provider_package = "mlia-ethos-u"

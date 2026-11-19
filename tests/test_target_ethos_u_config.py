@@ -7,6 +7,7 @@ from __future__ import annotations
 from contextlib import ExitStack as does_not_raise
 from pathlib import Path
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 from mlia.backend.errors import BackendUnavailableError
@@ -14,6 +15,25 @@ from mlia.backend.errors import BackendUnavailableError
 from mlia.backend.vela.compiler import VelaCompilerOptions
 from mlia.target.ethos_u import config as config_mod
 from mlia.target.ethos_u.config import EthosUConfiguration, get_default_ethos_u_backends
+from mlia.target.ethos_u.plugin import EthosUTargetPlugin
+from mlia.target.registry import TargetRegistry
+
+
+def test_target_registration_defers_backend_availability(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Register targets without probing backends until defaults are requested."""
+    available_backends = Mock(return_value=["vela", "corstone-300"])
+    monkeypatch.setattr(config_mod, "get_available_backends", available_backends)
+    registry = TargetRegistry()
+
+    EthosUTargetPlugin.register(registry)
+
+    available_backends.assert_not_called()
+    assert registry.items["ethos-u55"].resolve_default_backends() == [
+        "vela",
+        "corstone-300",
+    ]
 
 
 def test_compiler_options_default_init() -> None:
@@ -30,6 +50,25 @@ def test_compiler_options_default_init() -> None:
     assert opts.cpu_tensor_alignment == 16
     assert opts.optimization_strategy == "Performance"
     assert opts.output_dir == Path("output")
+
+
+@pytest.mark.parametrize(
+    "target, simulator",
+    [("ethos-u55", "corstone-300"), ("ethos-u65", None), ("ethos-u85", "corstone-320")],
+)
+@pytest.mark.parametrize("installed", [False, True])
+def test_pt2_defaults_select_a_compatible_installed_simulator(
+    monkeypatch: pytest.MonkeyPatch, target: str, simulator: str | None, installed: bool
+) -> None:
+    """A shared Corstone installation must not select an unsupported PT2 runner."""
+    monkeypatch.setattr(
+        config_mod,
+        "get_available_backends",
+        lambda: ["corstone-300", "corstone-310", "corstone-320"] if installed else [],
+    )
+    cfg = EthosUConfiguration.load_profile(f"{target}-256")
+    expected = ["vela", simulator] if installed and simulator else ["vela"]
+    assert cfg.default_runtime_backends(Path("model.pt2")) == expected
 
 
 def test_ethosu_target() -> None:

@@ -28,6 +28,7 @@ class CorstoneBackendPlugin(BackendPlugin):
                     supported_systems=[System.LINUX_AMD64, System.LINUX_AARCH64],
                     backend_type=BackendType.CUSTOM,
                     installation=installation,
+                    runtime_operation=f"ethos-u/{corstone_name.lower()}",
                 ),
                 pretty_name=corstone_name,
             )

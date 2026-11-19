@@ -280,6 +280,8 @@ class PerformanceMetrics:
         run_id: str | None = None,
         timestamp: str | None = None,
         cli_arguments: list[str] | None = None,
+        backend_version: str | None = None,
+        source_provenance: bool | None = None,
     ) -> dict[str, Any]:
         """Convert to standardized output format.
 
@@ -303,12 +305,13 @@ class PerformanceMetrics:
         # Create tool info
         tool = schema.Tool(name="mlia", version=mlia.__version__)
 
-        # Create backend with version
-        try:
-            backend_version = get_vela_version()
-        except Exception as exc:
-            logger.warning("Failed to get vela version: %s", exc)
-            backend_version = "unknown"
+        if backend_version is None:
+            # Create backend with version
+            try:
+                backend_version = get_vela_version()
+            except Exception as exc:
+                logger.warning("Failed to get vela version: %s", exc)
+                backend_version = "unknown"
 
         backend = schema.Backend(
             id="vela",
@@ -460,6 +463,8 @@ class PerformanceMetrics:
         breakdowns = []
         source_operator_provenance_is_unambiguous = (
             _has_unambiguous_tflite_operator_provenance(model_path)
+            if source_provenance is None
+            else source_provenance
         )
         uses_performance_layer_entities = False
         performance_group_child_kinds: set[str] = set()

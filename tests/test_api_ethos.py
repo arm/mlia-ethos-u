@@ -8,10 +8,63 @@ import pytest
 
 import mlia.api as mlia_api
 from mlia import ValidationMode, run_advisor
+from mlia.api import get_advisor
 from mlia.backend.vela.compat import Operators, VelaCompatibilityResult
+from mlia.core.context import ExecutionContext
 from mlia.core.output_validation import validate_standardized_output
 from mlia.target.ethos_u.advisor import EthosUInferenceAdvisor
-from mlia.target.ethos_u.data_collection import EthosUOperatorCompatibility
+from mlia.target.ethos_u.data_collection import EthosURuntimeCollector
+
+
+def test_get_advisor_ethos(test_keras_model: Path) -> None:
+    """Test function for getting the Ethos-U advisor."""
+    ethos_u55_advisor = get_advisor(
+        ExecutionContext(), "ethos-u55-256", str(test_keras_model)
+    )
+    assert isinstance(ethos_u55_advisor, EthosUInferenceAdvisor)
+
+
+def test_run_advisor_returns_runtime_failure_output(
+    monkeypatch: pytest.MonkeyPatch,
+    test_tflite_model: Path,
+) -> None:
+    """The API preserves a failed result and target advice from the collector."""
+    output = Operators([]).to_standardized_output(
+        model_path=test_tflite_model,
+        target_config={"target": "ethos-u55", "mac": 256},
+        backend_config={},
+        cli_arguments=[],
+    )
+    output["results"][0]["status"] = "failed"
+    output["results"][0]["advice"] = [
+        {
+            "id": "advice/0",
+            "category": "compatibility",
+            "severity": "error",
+            "message": "Compilation failed",
+        }
+    ]
+    monkeypatch.setattr(
+        EthosURuntimeCollector,
+        "collect_data",
+        lambda self: VelaCompatibilityResult(output),
+    )
+    monkeypatch.setattr(mlia_api, "validate_backend", lambda *args, **kwargs: [])
+    monkeypatch.setattr(
+        mlia_api, "ensure_backends_installed", lambda *args, **kwargs: None
+    )
+    monkeypatch.setattr(
+        "mlia.runtime.session.select_profile", lambda *args, **kwargs: None
+    )
+    result = run_advisor(
+        advice_category="compatibility",
+        target_profile="ethos-u55-256",
+        model=test_tflite_model,
+        validation=ValidationMode.OFF,
+    )
+    validate_standardized_output(result)
+    assert result["results"][0]["status"] == "failed"
+    assert result["results"][0]["advice"] == output["results"][0]["advice"]
 
 
 def test_run_advisor_returns_standardized_output_without_target_event_handler(
@@ -29,7 +82,7 @@ def test_run_advisor_returns_standardized_output_without_target_event_handler(
     result_item = VelaCompatibilityResult(standardized_output)
 
     monkeypatch.setattr(
-        EthosUOperatorCompatibility,
+        EthosURuntimeCollector,
         "collect_data",
         lambda self: result_item,
     )

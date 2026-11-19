@@ -45,10 +45,61 @@ jobs:
           namespace: iac-expkits/prod
           secrets: *vault-common-ci-secrets
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - run: uv build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel
+          path: dist/*.whl
+          if-no-files-found: error
+
+  runtime_first_use:
+    name: First-use Vela and Corstone execution
+    needs: build
+    runs-on: ${{ fromJSON(vars.UBUNTU_RUNNER_X64) }}
+    timeout-minutes: 30
+    steps:
+      - name: Import secrets from Vault
+        if: >-
+          ${{ github.event_name != 'pull_request' ||
+          github.event.pull_request.head.repo.full_name == github.repository }}
+        uses: hashicorp/vault-action@v4
+        with:
+          url: ${{ secrets.VAULT_URL }}
+          method: approle
+          roleId: ${{ secrets.VAULT_ROLE_ID }}
+          secretId: ${{ secrets.VAULT_SECRET_ID }}
+          namespace: iac-expkits/prod
+          secrets: *vault-common-ci-secrets
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: wheel
+          path: dist
+      - name: Install the frontend wheel and run a real model
+        shell: bash
+        run: |
+          set -euo pipefail
+          frontend="$RUNNER_TEMP/mlia-ethos-frontend-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          export MLIA_RUNTIME_HOME="$RUNNER_TEMP/mlia-ethos-runtimes-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          uv venv --python 3.12 "$frontend"
+          uv pip install --python "$frontend/bin/python" dist/*.whl
+          "$frontend/bin/python" tests/e2e/check_runtime_isolation.py \
+            --model tests/test_resources/models/dense_int8.tflite \
+            --output runtime-smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: runtime-smoke
+          path: runtime-smoke
+          if-no-files-found: ignore
 
   test_quick:
     name: Quick Tests

@@ -218,3 +218,9 @@ This project is licensed under the Apache License 2.0. See the
 - PyTorch and ExecuTorch are trademarks of The Linux Foundation.
 - Linux is the registered trademark of Linus Torvalds in the U.S. and elsewhere.
 - Python is a registered trademark of the PSF.
+
+## Isolated runtime toolchains
+
+Vela and Corstone install in separate environments on first use. Inspect available
+versions with `mlia backend list --runtimes`, preview a check with `--show-plan`,
+and choose a toolchain configuration with `--execution-profile`.

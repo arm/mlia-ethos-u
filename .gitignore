@@ -16,3 +16,7 @@ report
 uv.lock
 coverage.xml
 .mkdocs/site
+
+# Native runtime publishing inputs and generated archives
+/runtime/inputs/
+/src/mlia/resources/runtimes/**/runtime.tar.gz

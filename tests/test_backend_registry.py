@@ -56,8 +56,6 @@ from mlia.core.common import AdviceCategory
             [
                 System.LINUX_AMD64,
                 System.LINUX_AARCH64,
-                System.WINDOWS_AMD64,
-                System.WINDOWS_AARCH64,
             ],
             BackendType.WHEEL,
         ),

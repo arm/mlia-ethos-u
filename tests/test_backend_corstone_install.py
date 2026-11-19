@@ -13,8 +13,8 @@ from unittest.mock import MagicMock, call
 import pytest
 from mlia.backend.install import BackendInstallation, Installation, PackagePathChecker
 
+from mlia.backend.corstone.vendor import CorstoneFVP
 from mlia.backend.corstone.install import (
-    CorstoneFVP,
     CorstoneInstaller,
     get_corstone_installation,
 )

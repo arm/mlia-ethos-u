@@ -27,11 +27,10 @@ class VelaBackendPlugin(BackendPlugin):
                 supported_systems=[
                     System.LINUX_AMD64,
                     System.LINUX_AARCH64,
-                    System.WINDOWS_AMD64,
-                    System.WINDOWS_AARCH64,
                 ],
                 backend_type=BackendType.WHEEL,
                 installation=get_vela_installation(),
+                runtime_operation="ethos-u/vela",
             ),
             pretty_name="Vela",
         )

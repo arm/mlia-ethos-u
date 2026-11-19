@@ -844,7 +844,7 @@ def test_preprocess_model_pt2_builds_transform_request(
     converted_path = tmp_path / "model.tosa"
 
     transform_mock = MagicMock(return_value=converted_path)
-    monkeypatch.setattr("mlia.backend.vela.compiler.transform_model", transform_mock)
+    monkeypatch.setattr("mlia.transformers.registry.transform_model", transform_mock)
 
     result = compiler._preprocess_model(pt2_path)
 

@@ -99,6 +99,21 @@ Ethos-U85 with `corstone-320`. For Ethos-U65 `.pt2` inputs, use `--performance`
 with `--backend vela`; Ethos-U65 `.pte` performance is unsupported. See the
 [support matrix](backends.md#executorch-performance-support).
 
+## Select an execution profile
+
+The default execution profiles are named `arm/ethos-u/vela`,
+`arm/ethos-u/corstone-300` and `arm/ethos-u/vela-corstone-300`, with equivalent
+Corstone-310 and Corstone-320 profiles. Each accepts its supported input formats;
+only PT2 inputs select the PyTorch converter. For example:
+
+```bash
+mlia check my_model.tflite --target-profile ethos-u55-256 --performance \
+  --execution-profile arm/ethos-u/corstone-300 --show-plan
+```
+
+Omit `--show-plan` to run the check. Normal backend selection chooses these
+profiles automatically.
+
 ## JSON output
 
 Use `--json` when you want to save results, compare runs, or inspect output more

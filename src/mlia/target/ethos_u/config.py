@@ -5,11 +5,13 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any, TYPE_CHECKING
 
 from mlia.backend.corstone import is_corstone_backend
 from mlia.backend.errors import BackendUnavailableError
 from mlia.backend.manager import get_available_backends
+from mlia.core.errors import ConfigurationError
 from mlia.target.config import TargetProfile
 from mlia.utils.filesystem import get_vela_config
 
@@ -69,6 +71,24 @@ class EthosUConfiguration(TargetProfile):
                 config_file=str(config_in),
                 accelerator_config=f"{self.target}-{mac}",
             )
+
+    def default_runtime_backends(self, model: Path) -> list[str] | None:
+        """Select compatible ExecuTorch backends without changing TFLite defaults."""
+        suffix = model.suffix.lower()
+        if suffix not in {".pt2", ".pte"}:
+            return None
+
+        try:
+            simulator = _default_pte_backend_for_target(self.target)
+        except ConfigurationError:
+            if suffix == ".pte":
+                raise
+            return ["vela"]
+        if suffix == ".pte":
+            return [simulator]
+        return (
+            ["vela", simulator] if simulator in get_available_backends() else ["vela"]
+        )
 
     def verify(self) -> None:
         """Check the parameters."""
@@ -137,3 +157,18 @@ def get_default_ethos_u_backends(
             corstone_added = True
         default_backends.append(backend)
     return default_backends
+
+
+def _default_pte_backend_for_target(target: str) -> str:
+    """Return the default Corstone backend for ExecuTorch performance."""
+    default_backend_by_target = {
+        "ethos-u55": "corstone-300",
+        "ethos-u85": "corstone-320",
+    }
+
+    try:
+        return default_backend_by_target[target]
+    except KeyError as err:
+        raise ConfigurationError(
+            f"ExecuTorch .pte performance is not supported for target '{target}'."
+        ) from err

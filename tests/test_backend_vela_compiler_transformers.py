@@ -26,7 +26,7 @@ def test_vela_compiler_reports_missing_pt2_to_tosa_transformer(
     model_path.write_text("mock pytorch export")
 
     monkeypatch.setattr(
-        "mlia.backend.vela.compiler.transform_model",
+        "mlia.transformers.registry.transform_model",
         MagicMock(
             side_effect=TransformerNotFoundError(
                 "Transformer for model is not available."

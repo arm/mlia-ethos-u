@@ -557,6 +557,7 @@ class Operators:
         cli_arguments: list[str] | None = None,
         target_config: dict[str, Any] | None = None,
         backend_config: dict[str, Any] | None = None,
+        backend_version: str | None = None,
     ) -> dict[str, Any]:
         """Convert to standardized output format.
 
@@ -580,13 +581,14 @@ class Operators:
         # Create tool info
         tool = schema.Tool(name="mlia", version=mlia.__version__)
 
-        # Create backend with version
-        try:
-            deps = _get_vela_deps()
-            backend_version = deps.ethosu_vela_version
-        except Exception as exc:
-            logger.warning("Failed to get vela version: %s", exc)
-            backend_version = "unknown"
+        if backend_version is None:
+            # Create backend with version
+            try:
+                deps = _get_vela_deps()
+                backend_version = deps.ethosu_vela_version
+            except Exception as exc:
+                logger.warning("Failed to get vela version: %s", exc)
+                backend_version = "unknown"
 
         backend = schema.Backend(
             id="vela",

@@ -15,6 +15,15 @@ Use this page when you are deciding which Ethos-U backend to run for a model and
 
 ## Choosing between backends
 
+Corstone-300, Corstone-310 and Corstone-320 share one isolated runtime,
+`arm/corstone/public@VERSION`. Installing any one prepares all three simulators
+and presents their shared EULA once. Backend selection still chooses which
+simulator runs. Removing the shared runtime removes all three simulators;
+Vela has its own runtime and is unaffected.
+For PT2 input, automatic selection adds an installed compatible simulator to
+Vela: Corstone-300 for Ethos-U55 or Corstone-320 for Ethos-U85. Ethos-U65 uses
+Vela alone. An explicit `--backend` selection takes precedence.
+
 If you are still deciding whether the model is a good fit for the selected
 Ethos-U target, start with `vela`.
 

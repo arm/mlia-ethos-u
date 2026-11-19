@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 from mlia.plugins.plugins import TargetPlugin
 from mlia.target.ethos_u.config import EthosUConfiguration, get_default_ethos_u_backends
+from mlia.target.ethos_u.execution import validate_execution_profile
 from mlia.target.registry import TargetInfo, TargetRegistry
 
 if TYPE_CHECKING:
@@ -39,7 +40,7 @@ ETHOS_U55 = "Ethos-U55"
 SUPPORTED_BACKENDS_PRIORITY_ETHOS_U55 = ["vela", "corstone-310", "corstone-300"]
 
 
-def _create_target_info(supported_backends: list[str]) -> TargetInfo:
+def _create_target_info(supported_backends: list[str], target: str) -> TargetInfo:
     """Build metadata without probing installed backends."""
     kwargs = {
         "supported_backends": supported_backends,
@@ -49,6 +50,7 @@ def _create_target_info(supported_backends: list[str]) -> TargetInfo:
         ),
         "advisor_factory_func": configure_and_get_ethosu_advisor,
         "target_profile_cls": EthosUConfiguration,
+        "runtime_validator": partial(validate_execution_profile, target=target),
     }
 
     return TargetInfo(**kwargs)
@@ -64,18 +66,24 @@ class EthosUTargetPlugin(TargetPlugin):
         """Register the target with the registry."""
         registry.register(
             ETHOS_U85.lower(),
-            _create_target_info(SUPPORTED_BACKENDS_PRIORITY_ETHOS_U85),
+            _create_target_info(
+                SUPPORTED_BACKENDS_PRIORITY_ETHOS_U85, ETHOS_U85.lower()
+            ),
             pretty_name=ETHOS_U85,
         )
 
         registry.register(
             ETHOS_U65.lower(),
-            _create_target_info(SUPPORTED_BACKENDS_PRIORITY_ETHOS_U65),
+            _create_target_info(
+                SUPPORTED_BACKENDS_PRIORITY_ETHOS_U65, ETHOS_U65.lower()
+            ),
             pretty_name=ETHOS_U65,
         )
 
         registry.register(
             ETHOS_U55.lower(),
-            _create_target_info(SUPPORTED_BACKENDS_PRIORITY_ETHOS_U55),
+            _create_target_info(
+                SUPPORTED_BACKENDS_PRIORITY_ETHOS_U55, ETHOS_U55.lower()
+            ),
             pretty_name=ETHOS_U55,
         )

@@ -16,10 +16,6 @@ from typing import Any, Callable, Generator, Literal
 
 from mlia.backend.errors import BackendUnavailableError
 from mlia.transformers.error import TransformerNotFoundError
-from mlia.transformers.registry import (
-    TransformRequest,
-    transform_model,
-)
 from mlia.utils.filesystem import get_vela_config
 from mlia.utils.logging import process_raw_output, redirect_output
 
@@ -400,6 +396,8 @@ class VelaCompiler:
         """
         if model_path.suffix.lower() in _VELA_SUPPORTED_FILE_EXTENSIONS:
             return model_path
+
+        from mlia.transformers.registry import TransformRequest, transform_model
 
         request = TransformRequest(
             model=model_path,

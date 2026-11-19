@@ -1,0 +1,6 @@
+SPDX-FileCopyrightText: Copyright 2026, Arm Limited and/or its affiliates.
+SPDX-License-Identifier: Apache-2.0
+
+Generated test model: one Dense layer with four inputs, two outputs, all-one
+weights and zero biases. TensorFlow/tf-keras 2.21.0, fully quantized INT8 input
+and output, calibrated with one all-one and one all-zero float32 input.
