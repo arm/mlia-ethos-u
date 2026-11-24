@@ -2,4 +2,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Shared Ethos-U performance warning messages."""
 
-NPU_ONLY_PERFORMANCE_WARNING = "The performance figures above refer to NPU only"
+NPU_ONLY_PERFORMANCE_WARNING = (
+    "The reported performance metrics cover NPU execution only."
+)

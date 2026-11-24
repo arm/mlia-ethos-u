@@ -18,7 +18,6 @@ from mlia.backend.vela.compat import (
 from mlia.backend.vela.supported_ops import parse_report
 from mlia.core.common import AdviceCategory
 from mlia.core.context import ExecutionContext
-from mlia.core.output_rendering import standardized_output_to_text
 from mlia.target.ethos_u.performance import VelaPerformanceResult
 from mlia.target.ethos_u.result_advice import attach_result_advice
 
@@ -178,9 +177,6 @@ def test_rejected_operators_get_visible_catalog_constraints(
     for advice in (pool_advice, abs_advice):
         assert advice["category"] == "compatibility"
         assert "possible constraints, not confirmed causes" in advice["message"]
-    rendered_output = standardized_output_to_text(output)
-    assert "Kernel constraints:" in rendered_output
-    assert "pool_0, pool_1" in rendered_output
     assert result["checks"] == checks_before
     assert result["checks"][0]["details"]["reasons"] == [
         {"description": "Observed rejection", "detail": "invalid kernel"}

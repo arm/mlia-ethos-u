@@ -5,24 +5,21 @@
 from __future__ import annotations
 
 import json
-from importlib.metadata import version
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Callable
 from unittest.mock import ANY, MagicMock, call
 
-from packaging.version import Version
 import pytest
 import tensorflow as tf
 import tf_keras as keras
 
 import mlia.backend.vela.compat as vela_compat
+import mlia.core.output_rendering as output_rendering
 import mlia.core.output_schema as schema
 from mlia.backend.boundaries import process as backend_process
 from mlia.backend.vela._supported_ops_types import SupportedOpsCatalog
 from mlia.backend.vela.supported_ops import parse_report
-from mlia.core.output_rendering import standardized_output_to_json
-from mlia.core.output_rendering import standardized_output_to_text
 from mlia.backend.errors import BackendUnavailableError
 from mlia.backend.vela.compat import (
     NpuSupported,
@@ -1477,10 +1474,8 @@ def test_unexplained_failure_has_no_reasons(tmp_path: Path) -> None:
     assert checks[0]["details"]["reasons"] == []
 
 
-def test_operator_reasons_render_with_development_core(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Entity-linked Vela checks supply the core terminal reason column."""
+def test_operator_reasons_render_in_compact_report(tmp_path: Path) -> None:
+    """Entity-linked Vela reasons remain visible in the compact report."""
     model_file = tmp_path / "model.tflite"
     model_file.write_bytes(b"test model content")
     operators = Operators(
@@ -1530,25 +1525,18 @@ def test_operator_reasons_render_with_development_core(
     ]
     assert checks[2]["status"] == "fail"
     assert checks[2]["details"]["reasons"] == []
-    serialized = json.loads(standardized_output_to_json(output))
+    serialized = json.loads(output_rendering.standardized_output_to_json(output))
     assert serialized["results"][0]["checks"] == checks
 
-    if Version(version("mlia")) < Version("0.12.4.dev4"):
-        pytest.skip("Installed mlia-core predates the entity reason column")
-
-    monkeypatch.setattr("mlia.utils.console._output_width", lambda: 400)
-    rendered = standardized_output_to_text(output)
-    assert "Reason" in rendered
-    assert "Name" in rendered
-    assert "Kind" in rendered
-    assert "ID" in rendered
-    assert "Placement" in rendered
-    assert (
-        "IFM must be 8 bit: IFM type=FLOAT32; OFM must be 8 bit: OFM type=FLOAT32"
-    ) in rendered
+    check_report = getattr(output_rendering, "check_report", None)
+    if check_report is None:
+        pytest.skip("Compact report requires newer MLIA core")
+    rendered = check_report(output, tmp_path).plain
+    assert "IFM must be 8 bit: IFM type=FLOAT32" in rendered
+    assert "OFM must be 8 bit: OFM type=FLOAT32" in rendered
+    assert "fallback" in rendered
     assert "CPU only operator" not in rendered
-    assert "-" in next(line for line in rendered.splitlines() if "supported" in line)
-    assert "-" in next(line for line in rendered.splitlines() if "unexplained" in line)
+    assert "Details in full results: checks, advice and entities." in rendered
 
 
 def test_operators_to_standardized_output_all_supported(tmp_path: Path) -> None:

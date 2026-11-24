@@ -14,6 +14,8 @@ from mlia.target.ethos_u.standardized_output import EthosUOutputBuilder
 class EthosURuntimeCollector(ContextAwareDataCollector):
     """Adapt one runtime collection and its frontend analysis to the MLIA workflow."""
 
+    progress_label = "Ethos-U analysis"
+
     def __init__(
         self, model: Path, cfg: EthosUConfiguration, backends: list[str]
     ) -> None:

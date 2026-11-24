@@ -677,7 +677,7 @@ def test_performance_metrics_to_standardized_output(
     # Results/metrics checks
     result = output["results"][0]
     assert result["warnings"] == [
-        "The performance figures above refer to NPU only",
+        "The reported performance metrics cover NPU execution only.",
     ]
     metrics = result["metrics"]
     metrics_dict = {m["name"]: m for m in metrics}
