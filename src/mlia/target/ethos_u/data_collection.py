@@ -4,6 +4,7 @@
 
 from pathlib import Path
 
+from mlia.core.common import AdviceCategory
 from mlia.core.data_collection import ContextAwareDataCollector
 from mlia.target.ethos_u.config import EthosUConfiguration
 from mlia.target.ethos_u.execution import EthosURuntimeCollection
@@ -14,6 +15,7 @@ from mlia.target.ethos_u.standardized_output import EthosUOutputBuilder
 class EthosURuntimeCollector(ContextAwareDataCollector):
     """Adapt one runtime collection and its frontend analysis to the MLIA workflow."""
 
+    kind = AdviceCategory.PERFORMANCE | AdviceCategory.COMPATIBILITY
     progress_label = "Ethos-U analysis"
 
     def __init__(
