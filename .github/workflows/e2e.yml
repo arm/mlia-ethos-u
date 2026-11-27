@@ -10,6 +10,10 @@ on:
         description: Branch, tag, or commit of Arm-Debug/mlia-test-config (defaults to main)
         type: string
         required: false
+      DEPENDENCY_OVERRIDES:
+        description: "JSON array of {package: ref or PR URL} objects for E2E tests"
+        type: string
+        default: "[]"
   workflow_call:
     inputs:
       wheel-artifact:
@@ -21,6 +25,10 @@ on:
         description: Branch, tag, or commit of Arm-Debug/mlia-test-config (defaults to main)
         type: string
         required: false
+      DEPENDENCY_OVERRIDES:
+        description: "JSON array of {package: ref or PR URL} objects for E2E tests"
+        type: string
+        default: "[]"
 
 permissions:
   contents: read
@@ -150,15 +158,17 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y git-lfs jq python3-dev
+          sudo apt-get install -y gh git-lfs jq python3-dev
       - name: Run MLIA e2e tests
         id: e2e
-        uses: Arm-Debug/mlia-test-runner/.github/actions/mlia-e2e@5dc9c9d000d90aa024ee563213c3b3c9f9e588f7
+        uses: Arm-Debug/mlia-test-runner/.github/actions/mlia-e2e@4f81e038afeaa1aeef643cc7af6493189df5c32f
         with:
           wheelPath: dist/*.whl
           testCase: ${{ toJSON(matrix.test_case) }}
           # The shared test runner requires Python 3.12.
           pythonVersion: "3.12"
+          dependencyOverrides: ${{ inputs.DEPENDENCY_OVERRIDES }}
+          dependencyOverridesToken: ${{ inputs.DEPENDENCY_OVERRIDES != '[]' && secrets.GH_ADMIN_TOKEN || '' }}
           httpSourceHost: ${{ vars.ARTIFACT_HTTP_SOURCE_HOST }}
           httpSourceAuth: ${{ vars.ARTIFACT_HTTP_SOURCE_AUTH }}
           httpSourceToken: ${{ env.ARTIFACT_HTTP_SOURCE_TOKEN }}

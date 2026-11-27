@@ -52,6 +52,17 @@ Build the package:
 uv build
 ```
 
+## End-to-end dependency overrides
+
+When dispatching or calling the **End-to-End Tests** workflow, set
+`DEPENDENCY_OVERRIDES` to a JSON array such as `[{"mlia":"my-core-branch"}]`.
+Values can be branch names, tags, commit SHAs, or GitHub pull request URLs.
+Use trusted refs: the tests install and run code from the selected dependencies.
+Overrides affect the E2E test environment, not the plugin wheel build.
+
+Override runs use the existing `GH_ADMIN_TOKEN` secret to fetch dependencies.
+Leave the input at its default (`[]`) to use normal package dependencies.
+
 ## What usually changes together
 
 When you change one of these areas, review the others too:
