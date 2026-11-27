@@ -319,6 +319,7 @@ class CorstonePerformanceMetrics:
         result = schema.Result(
             kind=schema.ResultKind.PERFORMANCE,
             status=schema.ResultStatus.OK,
+            status_summary="Completed",
             producer=backend.id,
             warnings=[NPU_ONLY_PERFORMANCE_WARNING],
             errors=[],

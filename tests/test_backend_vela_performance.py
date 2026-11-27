@@ -1418,3 +1418,35 @@ def test_breakdown_metrics_declare_projection_aggregation_policies(
         "mac_count_network_percentage",
     ):
         assert "aggregation" not in metrics[name]
+
+
+@pytest.mark.parametrize(
+    "placements, status, summary",
+    [
+        (["NPU", "NPU"], "ok", "Completed"),
+        (
+            ["NPU", "CPU"],
+            "partial",
+            "Partial — estimates cover accelerator execution only",
+        ),
+        (["CPU", "CPU"], "skipped", "Skipped with warnings"),
+        (["Unknown", "Unknown"], "ok", "Completed with warnings"),
+    ],
+)
+def test_performance_header_reports_coverage(
+    test_tflite_model: Path, placements: list[str], status: str, summary: str
+) -> None:
+    """Placement controls coverage; missing placement remains explicitly unknown."""
+    metrics = _get_perf_metrics()
+    for layer, placement in zip(
+        metrics.layerwise_performance_info.layerwise_info, placements
+    ):
+        layer.placement = placement
+    result = metrics.to_standardized_output(test_tflite_model)["results"][0]
+    assert result["status"] == status
+    assert result["status_summary"] == summary
+    if status == "skipped":
+        assert not result.get("metrics")
+        assert not result.get("breakdowns")
+    if "Unknown" in placements:
+        assert any("placement information" in message for message in result["warnings"])

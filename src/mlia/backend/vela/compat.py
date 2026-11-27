@@ -708,13 +708,51 @@ class Operators:
             else []
         )
         warnings.extend(self.compiler_warnings)
+        label = {
+            schema.ResultStatus.OK: "Compatible",
+            schema.ResultStatus.PARTIAL: "Partially compatible",
+            schema.ResultStatus.INCOMPATIBLE: "Not compatible",
+        }[result_status]
+        status_summary = (
+            f"{label} — {self.npu_supported_number}/{self.total_number} operators"
+        )
+        if not self.is_complete:
+            status_summary = (
+                "Incomplete — operator placement could not be fully assessed"
+            )
+        elif not self.ops:
+            result_status = schema.ResultStatus.SKIPPED
+            status_summary = "Skipped with warnings"
+            warnings.append("No operator placement information is available.")
+        placement_advice = []
+        supported_ratio = self.npu_supported_ratio
+        if self.total_number and supported_ratio is not None:
+            percentage = f"{100 * supported_ratio:.1f}".rstrip("0").rstrip(".")
+            if 0 < supported_ratio < 1:
+                if percentage == "100":
+                    percentage = "<100"
+                elif percentage == "0":
+                    percentage = "<0.1"
+            placement_advice.append(
+                schema.Advice(
+                    id="advice/vela_placement_summary",
+                    category=schema.AdviceCategory.COMPATIBILITY,
+                    severity=schema.AdviceSeverity.INFO,
+                    message=(
+                        f"NPU placement: {self.npu_supported_number} of "
+                        f"{self.total_number} operators ({percentage}%)."
+                    ),
+                )
+            )
         result = schema.Result(
             kind=schema.ResultKind.COMPATIBILITY,
             status=result_status,
+            status_summary=status_summary,
             producer=backend.id,
             warnings=warnings,
             errors=[],
             metrics=self._accelerator_operator_percentage_metrics(),
+            advice=placement_advice,
             checks=checks,
             entities=entities,
             entity_kinds=[

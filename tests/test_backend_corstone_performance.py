@@ -676,6 +676,7 @@ def test_performance_metrics_to_standardized_output(
     assert "corstone" in output["target"]["description"].lower()
     # Results/metrics checks
     result = output["results"][0]
+    assert result["status_summary"] == "Completed"
     assert result["warnings"] == [
         "The reported performance metrics cover NPU execution only.",
     ]

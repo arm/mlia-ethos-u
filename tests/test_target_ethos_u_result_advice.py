@@ -64,7 +64,9 @@ def test_zero_support_advice_names_target_and_gives_next_steps(
 
     attach_result_advice(output, operators, context)
 
-    advice = output["results"][0]["advice"]
+    advice = [
+        item for item in output["results"][0]["advice"] if item["severity"] == "warning"
+    ]
     assert advice
     assert advice[0]["category"] == "compatibility"
 
@@ -234,7 +236,9 @@ def test_catalog_advice_shows_shared_constraints_without_operator_constraints(
     )
 
     catalog_advice = [
-        item for item in output["results"][0]["advice"] if item["severity"] == "info"
+        item
+        for item in output["results"][0]["advice"]
+        if item["severity"] == "info" and item.get("affected_entity_ids")
     ]
     assert len(catalog_advice) == 1
     assert catalog_advice[0]["affected_entity_ids"] == ["source_operator/operator/0"]

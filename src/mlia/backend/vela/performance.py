@@ -662,12 +662,38 @@ class PerformanceMetrics:
                 )
             )
 
+        placements = {
+            layer.placement for layer in self.layerwise_performance_info.layerwise_info
+        }
+        warnings = [NPU_ONLY_PERFORMANCE_WARNING]
+        status = schema.ResultStatus.OK
+        status_summary = "Completed"
+        if placements == {schema.PlacementType.CPU.value}:
+            status = schema.ResultStatus.SKIPPED
+            status_summary = "Skipped with warnings"
+            warnings = [
+                "No operators are placed on the NPU. NPU performance estimation was skipped."
+            ]
+            model_metrics = []
+            breakdowns = []
+        elif schema.PlacementType.CPU.value in placements:
+            status = schema.ResultStatus.PARTIAL
+            status_summary = "Partial — estimates cover accelerator execution only"
+        elif not placements or schema.PlacementType.UNKNOWN.value in placements:
+            status_summary = "Completed with warnings"
+        if not placements or schema.PlacementType.UNKNOWN.value in placements:
+            warnings.append(
+                "This Vela output does not provide enough placement information "
+                "to determine whether CPU execution was excluded."
+            )
+
         # Create result
         result = schema.Result(
             kind=schema.ResultKind.PERFORMANCE,
-            status=schema.ResultStatus.OK,
+            status=status,
+            status_summary=status_summary,
             producer="vela",
-            warnings=[NPU_ONLY_PERFORMANCE_WARNING],
+            warnings=warnings,
             errors=[],
             metrics=model_metrics,
             breakdowns=breakdowns,

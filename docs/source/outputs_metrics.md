@@ -34,6 +34,18 @@ Typical Ethos-U outputs include:
 Treat the console output as the summary and the JSON or artifacts as the detail
 you return to when something needs explanation.
 
+## Result status
+
+Compatibility headers count assessed operators that can run on the NPU. An
+unfinished assessment says **Incomplete** and explains why in the findings.
+Vela performance is **Completed** for all-NPU placement, **Partial — estimates
+cover accelerator execution only** when CPU work is excluded, or **Skipped with
+warnings** when there is no NPU work. Unknown placement produces **Completed
+with warnings**, with the coverage limitation explained in the findings.
+
+Successful Corstone simulations report **Completed**; their findings explain
+counter scope. Corstone does not assess per-operator coverage.
+
 ## Example JSON shape
 
 The following abridged fragment focuses on result data and omits the required

@@ -537,6 +537,10 @@ def test_tflite_support_error_marks_unvalidated_operators_unknown(
     )
     result = operators.to_standardized_output(model_file)["results"][0]
 
+    assert (
+        result["status_summary"]
+        == "Incomplete — operator placement could not be fully assessed"
+    )
     assert [op.run_on_npu.supported for op in operators.ops] == [False, None, False]
     assert not operators.ops[0].cpu_only
     assert not operators.ops[2].cpu_only
@@ -1532,6 +1536,7 @@ def test_operator_reasons_render_in_compact_report(tmp_path: Path) -> None:
     if check_report is None:
         pytest.skip("Compact report requires newer MLIA core")
     rendered = check_report(output, tmp_path).plain
+    assert "NPU placement: 1 of 3 operators (33.3%)." in rendered
     assert "IFM must be 8 bit: IFM type=FLOAT32" in rendered
     assert "OFM must be 8 bit: OFM type=FLOAT32" in rendered
     assert "fallback" in rendered
@@ -1569,6 +1574,7 @@ def test_operators_to_standardized_output_all_supported(tmp_path: Path) -> None:
     assert len(results) == 1
     result = results[0]
     assert result["status"] == "ok"  # All supported
+    assert result["status_summary"] == "Compatible — 2/2 operators"
     metrics = {metric["name"]: metric for metric in result["metrics"]}
     assert metrics[schema.METRIC_NAME_ACCELERATOR_OPERATOR_PERCENTAGE] == {
         "name": schema.METRIC_NAME_ACCELERATOR_OPERATOR_PERCENTAGE,
@@ -1577,18 +1583,39 @@ def test_operators_to_standardized_output_all_supported(tmp_path: Path) -> None:
     }
 
 
+@pytest.mark.parametrize(
+    "incomplete_reason, status, summary",
+    [
+        (None, "skipped", "Skipped with warnings"),
+        (
+            "Compiler stopped early",
+            "partial",
+            "Incomplete — operator placement could not be fully assessed",
+        ),
+    ],
+)
 def test_operators_to_standardized_output_reports_unavailable_percentage_for_no_ops(
     tmp_path: Path,
+    incomplete_reason: str | None,
+    status: str,
+    summary: str,
 ) -> None:
     """Operator percentage should be explicit when no operators are available."""
     model_file = tmp_path / "model.tflite"
     model_file.write_bytes(b"test model content")
 
-    output = Operators([]).to_standardized_output(model_path=model_file)
+    output = Operators([], incomplete_reason=incomplete_reason).to_standardized_output(
+        model_path=model_file
+    )
 
     result = output["results"][0]
     metrics = {metric["name"]: metric for metric in result["metrics"]}
     metric = metrics[schema.METRIC_NAME_ACCELERATOR_OPERATOR_PERCENTAGE]
+    assert result["status"] == status
+    assert result["status_summary"] == summary
+    if incomplete_reason:
+        assert incomplete_reason in result["warnings"]
+    assert not result.get("advice")
     assert metric["unit"] == schema.UNIT_PERCENT
     assert metric["availability"] == "unavailable"
     assert "value" not in metric
