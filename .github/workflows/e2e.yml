@@ -117,10 +117,10 @@ jobs:
       max-parallel: ${{ fromJSON(vars.E2E_MAX_PARALLEL || '1') }}
       matrix:
         runner:
-          - labels: ${{ vars.UBUNTU_RUNNER_X64 }}
+          - labels: ${{ vars.UBUNTU_XLARGE_RUNNER_X64 }}
             platform: linux
             arch: x86
-          - labels: ${{ vars.UBUNTU_RUNNER_ARM64 }}
+          - labels: ${{ vars.UBUNTU_XLARGE_RUNNER_ARM64 }}
             platform: linux
             arch: ARM64
         test_case: ${{ fromJSON(needs.prepare_e2e.outputs.test_cases) }}
