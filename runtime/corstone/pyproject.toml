@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 [build-system]
-requires = ["hatchling", "uv-dynamic-versioning", "mlia>=0.14.0,<0.15.0"]
+requires = ["hatchling", "uv-dynamic-versioning", "mlia>=0.14.2.dev1,<0.15.0"]
 build-backend = "hatchling.build"
 
 [project]
@@ -45,6 +45,18 @@ label = "Ethos-U Corstone runtime"
 python = "3.12"
 architectures = ["x86_64", "aarch64"]
 license = "mlia_runtime_assets/resources/licenses/Corstone/license_agreement.txt"
+
+[[tool.mlia.runtime.components]]
+name = "Corstone-300 FVP"
+version = "11.24_13"
+
+[[tool.mlia.runtime.components]]
+name = "Corstone-310 FVP"
+version = "11.24_13"
+
+[[tool.mlia.runtime.components]]
+name = "Corstone-320 FVP"
+version = "11.27_25"
 
 [tool.mlia.runtime.operations."ethos-u/corstone-300"]
 label = "Ethos-U Corstone-300"

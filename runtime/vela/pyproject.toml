@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 [build-system]
-requires = ["hatchling", "uv-dynamic-versioning", "mlia>=0.14.0,<0.15.0"]
+requires = ["hatchling", "uv-dynamic-versioning", "mlia>=0.14.2.dev1,<0.15.0"]
 build-backend = "hatchling.build"
 
 [project]
@@ -44,6 +44,9 @@ bump = true
 id = "arm/vela/public"
 label = "Ethos-U Vela runtime"
 python = "3.12"
+
+[[tool.mlia.runtime.components]]
+name = "ethos-u-vela"
 
 [tool.mlia.runtime.operations."ethos-u/vela"]
 label = "Ethos-U Vela"
