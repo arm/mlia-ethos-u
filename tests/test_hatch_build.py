@@ -113,9 +113,17 @@ def test_wheel_build_uses_python_312_tag(tmp_path: Path) -> None:
     shutil.copyfile(
         root / "runtime/hatch_runtime.py", tmp_path / "runtime/hatch_runtime.py"
     )
+    vendor_path = Path("src/mlia/backend/corstone/vendor.py")
+    (tmp_path / vendor_path).parent.mkdir(parents=True)
+    shutil.copyfile(root / vendor_path, tmp_path / vendor_path)
     bundle = tmp_path / "src/mlia/resources/runtimes/test/1.0"
     bundle.mkdir(parents=True)
-    (bundle / "worker-1.0-py3-none-any.whl").write_bytes(b"fixture")
+    runtime_wheel = bundle / "worker-1.0-py3-none-any.whl"
+    with ZipFile(runtime_wheel, "w") as wheel:
+        wheel.writestr(
+            "worker-1.0.dist-info/METADATA",
+            "Metadata-Version: 2.4\nName: worker\nVersion: 1.0\n",
+        )
     (bundle / "test.runtime.json").write_text(
         json.dumps(
             {
@@ -130,7 +138,9 @@ def test_wheel_build_uses_python_312_tag(tmp_path: Path) -> None:
                 "wheels": [
                     {
                         "source": "worker-1.0-py3-none-any.whl",
-                        "sha256": hashlib.sha256(b"fixture").hexdigest(),
+                        "sha256": hashlib.sha256(
+                            runtime_wheel.read_bytes()
+                        ).hexdigest(),
                     }
                 ],
             }
@@ -147,7 +157,7 @@ def test_wheel_build_uses_python_312_tag(tmp_path: Path) -> None:
     runner.parent.mkdir(parents=True)
     runner.write_bytes(b"runner belongs only in the worker wheel")
     provision = tmp_path / "src/mlia/backend/corstone/provision.py"
-    provision.parent.mkdir(parents=True)
+    provision.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(root / "src/mlia/backend/corstone/provision.py", provision)
 
     builder = WheelBuilder(str(tmp_path), config=config)

@@ -36,6 +36,7 @@ The package is distributed as `mlia-ethos-u` and contributes:
 - [Documentation](#documentation)
 - [Releases](#releases)
 - [License](#license)
+- [Wheel SBOM](#wheel-sbom)
 - [Trademarks and copyrights](#trademarks-and-copyrights)
 
 ## Overview
@@ -216,6 +217,13 @@ Latest changes and release history can be found in
 
 This project is licensed under the Apache License 2.0. See the
 [license files](LICENSES/) for details.
+
+## Wheel SBOM
+
+Each wheel includes a software bill of materials (SBOM) listing bundled software
+and third-party components. Open the `.whl` file as a ZIP archive to find the
+CycloneDX JSON document at
+`<distribution>.dist-info/sboms/mlia-ethos-u.cdx.json`.
 
 ## Trademarks and copyrights
 
