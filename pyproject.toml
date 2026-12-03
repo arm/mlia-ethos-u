@@ -46,7 +46,12 @@ exclude = ["src/mlia/resources/runtimes/**", "/.venv-*"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/mlia"]
-exclude = ["src/mlia/**/worker.py", "src/mlia/resources/runtimes/**"]
+exclude = [
+    "src/mlia/**/worker.py",
+    "src/mlia/backend/corstone/provision.py",
+    "src/mlia/resources/runtimes/**",
+    "src/mlia/resources/backends/applications/inference_runner-sse-*/**"
+]
 
 [tool.hatch.build.hooks.custom]
 path = "runtime/hatch_runtime.py"

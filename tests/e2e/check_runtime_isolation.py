@@ -7,8 +7,10 @@ import json
 import os
 import subprocess
 import sys
-from importlib.metadata import distributions
+from importlib.metadata import distribution, distributions
 from pathlib import Path
+
+from mlia.backend.corstone.vendor import CORSTONE_FVPS
 
 
 def inventory() -> dict[str, str]:
@@ -30,6 +32,17 @@ def main() -> None:
         "Use an empty runtime directory to exercise first-use installation"
     )
     before = inventory()
+    packaged = [str(path) for path in distribution("mlia-ethos-u").files or []]
+    assert "mlia/backend/corstone/provision.py" not in packaged
+    assert not any("/applications/inference_runner-sse-" in path for path in packaged)
+    workers = [
+        path
+        for path in packaged
+        if path.endswith(".whl") and "mlia_runtime_corstone-" in path
+    ]
+    assert len(workers) == 1 and workers[0].endswith("-none-any.whl"), (
+        "Package one architecture-independent Corstone worker"
+    )
     assert not {"tensorflow", "tf-keras", "torch", "executorch", "ethos-u-vela"} & (
         before.keys()
     ), "Use a clean frontend environment"
@@ -69,6 +82,13 @@ def main() -> None:
         "ethos-u/corstone-300",
     }
     assert inventory() == before, "Runtime execution changed frontend dependencies"
+    caches = list(runtime_home.glob("**/share/mlia/corstone"))
+    assert len(caches) == 1, "Expected one Corstone simulator cache"
+    installed = {path.name for path in caches[0].iterdir() if path.is_dir()}
+    expected = {item.sha256_hash for item in CORSTONE_FVPS["corstone-300"].values()}
+    assert len(installed) == 1 and installed <= expected, (
+        "First use must download only Corstone-300 for the host architecture"
+    )
     (args.output / "frontend-isolation.json").write_text(json.dumps(before, indent=2))
     print("First-use Vela and Corstone execution and frontend isolation passed")
 

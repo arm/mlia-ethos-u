@@ -16,35 +16,84 @@ import pytest
 from hatchling.builders.wheel import WheelBuilder
 
 from hatch_build import MetadataHook
+from mlia.core.errors import ConfigurationError
+from mlia.runtime.catalog import RuntimeDefinition
+from mlia.runtime.session import provision_runtimes
 
 
-def test_corstone_bundle_preserves_notices_and_requires_matching_eulas(
-    tmp_path: Path,
-) -> None:
-    """Combining simulators must preserve notices and reject different terms."""
+def test_corstone_packaging_needs_no_vendor_downloads(tmp_path: Path) -> None:
+    """A clean build ships the consent text and runners, without any FVPs."""
     root = Path(__file__).resolve().parents[1]
-    vendor = tmp_path / "src/mlia/backend/corstone/vendor.py"
-    vendor.parent.mkdir(parents=True)
-    shutil.copyfile(root / "src/mlia/backend/corstone/vendor.py", vendor)
-    for name in ("corstone-300", "corstone-310", "corstone-320"):
-        source = tmp_path / "runtime/inputs" / f"{name}-source"
-        (source / "models/Linux64").mkdir(parents=True)
-        terms = source / "license_terms"
-        (terms / "third_party_licenses").mkdir(parents=True)
-        (terms / "license_agreement.txt").write_text("Shared EULA")
-        (terms / "third_party_licenses/NOTICE").write_text(name)
-    package_files = runpy.run_path(str(root / "runtime/prepare.py"))["package_files"]
-    files = package_files(tmp_path, "corstone", "x86_64")
-    assert sum(path.endswith("/license_agreement.txt") for path in files.values()) == 1
-    for name in ("corstone-300", "corstone-310", "corstone-320"):
-        assert f"mlia_runtime_assets/tools/{name}" in files.values()
-        assert (
-            f"mlia_runtime_assets/resources/licenses/Corstone/{name}/third_party_licenses"
-            in files.values()
+    hooks = runpy.run_path(str(root / "runtime/prepare.py"))
+    hooks["prepare"](tmp_path, package="corstone", architecture="x86_64")
+    assert not list(tmp_path.iterdir())
+    files = hooks["package_files"](root, "corstone", "x86_64")
+    assert all("runtime/inputs" not in source for source in files)
+    assert all("/tools/" not in destination for destination in files.values())
+    assert hooks["package_files"](root, "vela", None) == {}
+
+    # Retain the licence boundary even though the simulator is no longer bundled.
+    config = tomllib.loads((root / "runtime/corstone/pyproject.toml").read_text())
+    runtime = config["tool"]["mlia"]["runtime"]
+    includes = config["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
+    assert (
+        includes["../../LICENSES/LicenseRef-Arm-Corstone-EULA.txt"]
+        == runtime["license"]
+    )
+    assert "architectures" not in runtime
+    check_reuse = runpy.run_path(str(root / "pre_commit_hooks/check_reuse.py"))[
+        "compliant"
+    ]
+    issues = {"unused_licenses": ["LicenseRef-Arm-Corstone-EULA"]}
+    assert check_reuse({"non_compliant": issues}, root)
+    assert not check_reuse(
+        {"non_compliant": {**issues, "missing_licensing_info": ["source.py"]}}, root
+    )
+    assert not check_reuse({"non_compliant": {"unused_licenses": ["Other"]}}, root)
+    assert hooks["package_files"](root, "corstone", None) == files
+    assert any("/applications/inference_runner-sse-" in path for path in files.values())
+    wheel = tmp_path / "worker-1.0-py3-none-any.whl"
+    with ZipFile(wheel, "w") as archive:
+        for source, target in includes.items():
+            if target == runtime["license"]:
+                archive.write(root / "runtime/corstone" / source, target)
+    manifest = tmp_path / "corstone.runtime.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "schema_version": 2,
+                "id": "arm/corstone/public@1.0",
+                "python": "3.12",
+                "platform": "linux",
+                "package": "worker==1.0",
+                "operations": runtime["operations"],
+                "wheels": [
+                    {
+                        "source": wheel.name,
+                        "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest(),
+                    }
+                ],
+                "license": {"wheel": wheel.name, "path": runtime["license"]},
+            }
         )
-    (terms / "license_agreement.txt").write_text("Different EULA")
-    with pytest.raises(ValueError, match="different terms"):
-        package_files(tmp_path, "corstone", "x86_64")
+    )
+    definition = RuntimeDefinition.load(manifest)
+    manager = Mock()
+    manager.ready.return_value = False
+    prompt = Mock(return_value="no")
+    with pytest.raises(ConfigurationError, match="declined"):
+        provision_runtimes(
+            [definition], manager=manager, accept_eula=None, prompt=prompt
+        )
+    manager.install.assert_not_called()
+    assert definition.license_text() in prompt.call_args.args[0]
+    prompt.return_value = "yes"
+    provision_runtimes([definition], manager=manager, accept_eula=None, prompt=prompt)
+    manager.install.assert_called_once_with(definition, accept_eula=True, force=False)
+    manager.ready.return_value = True
+    prompt.reset_mock()
+    provision_runtimes([definition], manager=manager, accept_eula=None, prompt=prompt)
+    prompt.assert_not_called()
 
 
 def test_wheel_build_uses_python_312_tag(tmp_path: Path) -> None:
@@ -90,12 +139,26 @@ def test_wheel_build_uses_python_312_tag(tmp_path: Path) -> None:
     package = tmp_path / "src" / "mlia-ethos-u"
     package.mkdir(parents=True)
     (package / "__init__.py").touch()
+    runner = (
+        tmp_path
+        / "src/mlia/resources/backends/applications"
+        / "inference_runner-sse-300-fixture/mlek_inference_runner.axf"
+    )
+    runner.parent.mkdir(parents=True)
+    runner.write_bytes(b"runner belongs only in the worker wheel")
+    provision = tmp_path / "src/mlia/backend/corstone/provision.py"
+    provision.parent.mkdir(parents=True)
+    shutil.copyfile(root / "src/mlia/backend/corstone/provision.py", provision)
 
     builder = WheelBuilder(str(tmp_path), config=config)
     [wheel_path] = builder.build(directory=str(tmp_path / "dist"))
 
     assert Path(wheel_path).name == "wheel_fixture-1.0-py312-none-any.whl"
     with ZipFile(wheel_path) as wheel:
+        assert "mlia/backend/corstone/provision.py" not in wheel.namelist()
+        assert not any(
+            "/applications/inference_runner-sse-" in name for name in wheel.namelist()
+        )
         metadata = Parser().parsestr(
             wheel.read("wheel_fixture-1.0.dist-info/WHEEL").decode("utf-8")
         )

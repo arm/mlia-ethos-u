@@ -60,6 +60,9 @@ repos:
   rev: v2.1.0
   hooks:
     - id: reuse
+      # The FVP EULA is packaged for consent, not applied to repository source.
+      entry: python pre_commit_hooks/check_reuse.py
+      args: []
 
 - repo: https://github.com/PrincetonUniversity/blocklint
   rev: v0.2.4

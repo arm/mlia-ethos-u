@@ -3,9 +3,10 @@
 """Run Corstone inference and return its log for frontend performance analysis."""
 
 import shutil
-from importlib import resources
 from pathlib import Path
 from typing import Any
+
+from mlia.backend.corstone.provision import ensure_simulator, vendor_artifact
 
 
 def run(request: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -27,7 +28,7 @@ def run(request: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
 
     cfg = CorstoneRunConfig(
         output,
-        _simulator_dir(backend),
+        ensure_simulator(backend),
         backend,
         payload["target"],
         payload["mac"],
@@ -43,14 +44,5 @@ def run(request: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
 
 
 def validate_runtime(request: dict[str, Any]) -> None:
-    """Check that the installed runtime includes its simulator executable."""
-    backend = request["operation"].removeprefix("ethos-u/")
-    if not any(
-        path.name.startswith("FVP_") for path in _simulator_dir(backend).iterdir()
-    ):
-        raise ValueError("Corstone runtime contains no simulator executable")
-
-
-def _simulator_dir(backend: str) -> Path:
-    """Locate the FVP directory within the installed runtime package resources."""
-    return Path(str(resources.files("mlia_runtime_assets").joinpath("tools", backend)))
+    """Validate operation support without downloading unused simulators."""
+    vendor_artifact(request["operation"].removeprefix("ethos-u/"))

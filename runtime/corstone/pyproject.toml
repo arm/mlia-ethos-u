@@ -28,6 +28,7 @@ bypass-selection = true
 
 [tool.hatch.build.targets.wheel.force-include]
 "../../LICENSES/Apache-2.0.txt" = "mlia_runtime_assets/resources/licenses/Apache-2.0.txt"
+"../../LICENSES/LicenseRef-Arm-Corstone-EULA.txt" = "mlia_runtime_assets/resources/licenses/Corstone/license_agreement.txt"
 
 [tool.hatch.build.hooks.custom]
 path = "../package_hook.py"
@@ -43,7 +44,6 @@ bump = true
 id = "arm/corstone/public"
 label = "Ethos-U Corstone runtime"
 python = "3.12"
-architectures = ["x86_64", "aarch64"]
 license = "mlia_runtime_assets/resources/licenses/Corstone/license_agreement.txt"
 
 [[tool.mlia.runtime.components]]
