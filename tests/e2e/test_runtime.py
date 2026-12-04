@@ -1,8 +1,7 @@
 # SPDX-FileCopyrightText: Copyright 2026, Arm Limited and/or its affiliates.
 # SPDX-License-Identifier: Apache-2.0
-"""Check first-use Vela and Corstone execution from an installed frontend wheel."""
+"""Exercise installed runtime packages with real models in a clean frontend."""
 
-import argparse
 import json
 import os
 import subprocess
@@ -21,16 +20,9 @@ def inventory() -> dict[str, str]:
     }
 
 
-def main() -> None:
-    """Provision both runtimes through the CLI and verify frontend isolation."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
-    args = parser.parse_args()
+def test_runtime(model: Path, tmp_path: Path) -> None:
+    """Run the installed worker and verify frontend dependency isolation."""
     runtime_home = Path(os.environ["MLIA_RUNTIME_HOME"])
-    assert not runtime_home.exists() or not any(runtime_home.iterdir()), (
-        "Use an empty runtime directory to exercise first-use installation"
-    )
     before = inventory()
     packaged = [str(path) for path in distribution("mlia-ethos-u").files or []]
     assert "mlia/backend/corstone/provision.py" not in packaged
@@ -46,13 +38,12 @@ def main() -> None:
     assert not {"tensorflow", "tf-keras", "torch", "executorch", "ethos-u-vela"} & (
         before.keys()
     ), "Use a clean frontend environment"
-    args.output.mkdir(parents=True, exist_ok=True)
     command = [
         str(Path(sys.executable).with_name("mlia")),
         "check",
         "-t",
         "ethos-u55-256",
-        str(args.model),
+        str(model),
         "--backend",
         "vela",
         "--backend",
@@ -63,20 +54,20 @@ def main() -> None:
         "--noninteractive",
         "--i-agree-to-the-contained-eula",
         "--output-dir",
-        str(args.output),
+        str(tmp_path),
     ]
     with (
-        (args.output / "stdout.json").open("w") as stdout,
-        (args.output / "stderr.log").open("w") as stderr,
+        (tmp_path / "stdout.json").open("w") as stdout,
+        (tmp_path / "stderr.log").open("w") as stderr,
     ):
         subprocess.run(command, check=True, stdout=stdout, stderr=stderr)
-    result = json.loads((args.output / "stdout.json").read_text())
+    result = json.loads((tmp_path / "stdout.json").read_text())
     assert result["results"] and all(r["status"] == "ok" for r in result["results"])
     performance = [r for r in result["results"] if r["kind"] == "performance"]
     assert {r["producer"] for r in performance} == {"vela", "corstone-300"}
     assert all(r["metrics"] for r in performance)
     assert any(r["kind"] == "compatibility" for r in result["results"])
-    plan = json.loads((args.output / "mlia-output/execution-plan.json").read_text())
+    plan = json.loads((tmp_path / "mlia-output/execution-plan.json").read_text())
     assert {call["operation"] for call in plan["calls"]} == {
         "ethos-u/vela",
         "ethos-u/corstone-300",
@@ -89,9 +80,4 @@ def main() -> None:
     assert len(installed) == 1 and installed <= expected, (
         "First use must download only Corstone-300 for the host architecture"
     )
-    (args.output / "frontend-isolation.json").write_text(json.dumps(before, indent=2))
-    print("First-use Vela and Corstone execution and frontend isolation passed")
-
-
-if __name__ == "__main__":
-    main()
+    (tmp_path / "frontend-isolation.json").write_text(json.dumps(before, indent=2))

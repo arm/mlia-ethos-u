@@ -114,6 +114,7 @@ change_type_map = {"feat" = "Feature changes", "fix" = "Bug fix", "perf" = "Perf
 
 [tool.pytest.ini_options]
 addopts = [
+    "--ignore=tests/e2e",
     "--cov=mlia.backend.boundaries",
     "--cov=mlia.backend.corstone",
     "--cov=mlia.backend.vela",
